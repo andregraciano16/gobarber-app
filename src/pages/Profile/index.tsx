@@ -1,11 +1,15 @@
 import React from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 
+import type { AppScreenProps } from '../../routes/types';
 
-const Profile: React.FC = () => {
-  return (
-    <View />
-  );
-};
+// Placeholder: tela ainda não implementada (Fase 5).
+const Profile: React.FC<AppScreenProps<'Profile'>> = () => (
+  <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+    <Text style={{ color: '#f4ede8', fontFamily: 'RobotoSlab-Regular' }}>
+      Perfil
+    </Text>
+  </View>
+);
 
 export default Profile;

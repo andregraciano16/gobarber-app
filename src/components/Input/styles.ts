@@ -1,9 +1,9 @@
-import styled, { css } from 'styled-components/native';
-import FeatherIcon from 'react-native-vector-icons/Feather';
+import { styled, css } from 'styled-components/native';
+import Feather from '@expo/vector-icons/Feather';
 
 interface ContainerProps {
-  isFocused: boolean;
-  isErrored: boolean;
+  $isFocused: boolean;
+  $isErrored: boolean;
 }
 
 export const Container = styled.View<ContainerProps>`
@@ -20,13 +20,13 @@ export const Container = styled.View<ContainerProps>`
   align-items: center;
 
   ${props =>
-    props.isErrored &&
+    props.$isErrored &&
     css`
       border-color: #c53030;
     `}
 
   ${props =>
-    props.isFocused &&
+    props.$isFocused &&
     css`
       border-color: #ff9000;
     `}
@@ -39,6 +39,6 @@ export const TextInput = styled.TextInput`
   font-family: 'RobotoSlab-Regular';
 `;
 
-export const Icon = styled(FeatherIcon)`
+export const Icon = styled(Feather)`
   margin-right: 16px;
 `;

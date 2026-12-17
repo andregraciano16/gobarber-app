@@ -1,93 +1,87 @@
-import React, {
-  useEffect,
-  useRef,
-  useImperativeHandle,
-  forwardRef,
-  useState,
-  useCallback,
-} from 'react';
-import { TextInputProps } from 'react-native';
-import { useField } from '@unform/core';
+import React, { useCallback, useState } from 'react';
+import type {
+  TextInputInstance,
+  TextInputProps,
+} from 'react-native';
+import type Feather from '@expo/vector-icons/Feather';
+import {
+  useController,
+  type Control,
+  type FieldValues,
+  type Path,
+} from 'react-hook-form';
 
 import { Container, TextInput, Icon } from './styles';
 
-interface InputProps extends TextInputProps {
-  name: string;
-  icon: string;
+export type FeatherIconName = React.ComponentProps<typeof Feather>['name'];
+
+interface InputProps<T extends FieldValues>
+  extends Omit<TextInputProps, 'value' | 'onChangeText' | 'defaultValue'> {
+  name: Path<T>;
+  control: Control<T>;
+  icon: FeatherIconName;
+  ref?: React.Ref<TextInputInstance>;
 }
 
-interface InputValueReference {
-  value: string;
-}
-
-interface InputRef {
-  focus(): void;
-}
-
-const Input: React.ForwardRefRenderFunction<InputRef, InputProps> = (
-  { name, icon, ...rest },
+function Input<T extends FieldValues>({
+  name,
+  control,
+  icon,
   ref,
-) => {
-  const inputElementRef = useRef<any>(null);
-  const { registerField, defaultValue = '', fieldName, error } = useField(name);
-  const inputValueRef = useRef<InputValueReference>({ value: defaultValue });
+  onFocus,
+  onBlur,
+  ...rest
+}: InputProps<T>): React.JSX.Element {
+  const {
+    field,
+    fieldState: { error },
+  } = useController({ name, control });
 
   const [isFocused, setIsFocused] = useState(false);
-  const [isFilled, setIsFilled] = useState(false);
+  const isFilled = !!field.value;
 
-  const handleInputFocus = useCallback(() => {
-    setIsFocused(true);
-  }, []);
-
-  const handleInputBlur = useCallback(() => {
-    setIsFocused(false);
-
-    setIsFilled(!!inputValueRef.current.value);
-  }, []);
-
-  useImperativeHandle(ref, () => ({
-    focus() {
-      inputElementRef.current.focus();
+  const handleFocus = useCallback<NonNullable<TextInputProps['onFocus']>>(
+    event => {
+      setIsFocused(true);
+      onFocus?.(event);
     },
-  }));
+    [onFocus],
+  );
 
-  useEffect(() => {
-    registerField<string>({
-      name: fieldName,
-      ref: inputValueRef.current,
-      path: 'value',
-      // setValue(ref: any, value) {
-      //   inputValueRef.current.value = value;
-      //   inputElementRef.current.setNativeProps({ text: value });
-      // },
-      // clearValue() {
-      //   inputValueRef.current.value = '';
-      //   inputElementRef.current.clear();
-      // },
-    });
-  }, [fieldName, registerField]);
+  const handleBlur = useCallback<NonNullable<TextInputProps['onBlur']>>(
+    event => {
+      setIsFocused(false);
+      field.onBlur();
+      onBlur?.(event);
+    },
+    [field, onBlur],
+  );
 
   return (
-    <Container isFocused={isFocused} isErrored={!!error}>
-      <Icon
-        name={icon}
-        size={20}
-        color={isFocused || isFilled ? '#ff9000' : '#666360'}
-      />
-      <TextInput
-        {...rest}
-        ref={inputElementRef}
-        keyboardAppearance="dark"
-        placeholderTextColor="#666360"
-        onFocus={handleInputFocus}
-        onBlur={handleInputBlur}
-        defaultValue={defaultValue}
-        onChangeText={value => {
-          inputValueRef.current.value = value;
-        }}
-      />
+    <Container
+        $isFocused={isFocused}
+        $isErrored={!!error}
+        testID={`input-${name}`}
+      >
+        <Icon
+          name={icon}
+          size={20}
+          color={
+            error ? '#c53030' : isFocused || isFilled ? '#ff9000' : '#666360'
+          }
+        />
+        <TextInput
+          {...rest}
+          ref={ref}
+          keyboardAppearance="dark"
+          placeholderTextColor="#666360"
+          value={field.value ?? ''}
+          onChangeText={field.onChange}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
+        />
     </Container>
   );
-};
+}
 
-export default forwardRef(Input);
+export default Input;

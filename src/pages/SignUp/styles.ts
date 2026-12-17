@@ -1,12 +1,15 @@
-import styled from 'styled-components/native';
+import { styled } from 'styled-components/native';
 import { Platform } from 'react-native';
-import { getBottomSpace } from 'react-native-iphone-x-helper';
 
 export const Container = styled.View`
   flex: 1;
   align-items: center;
   justify-content: center;
   padding: 0 30px ${Platform.OS === 'android' ? 150 : 40}px;
+`;
+
+export const Form = styled.View`
+  width: 100%;
 `;
 
 export const Title = styled.Text`
@@ -16,7 +19,11 @@ export const Title = styled.Text`
   margin: 64px 0 24px;
 `;
 
-export const BackToSignIn = styled.TouchableOpacity`
+interface BottomButtonProps {
+  $bottomInset: number;
+}
+
+export const BackToSignIn = styled.TouchableOpacity<BottomButtonProps>`
   position: absolute;
   left: 0;
   bottom: 0;
@@ -24,7 +31,7 @@ export const BackToSignIn = styled.TouchableOpacity`
   background: #312e38;
   border-top-width: 1px;
   border-color: #232129;
-  padding: 16px 0 ${16 + getBottomSpace()}px;
+  padding: 16px 0 ${props => 16 + props.$bottomInset}px;
 
   justify-content: center;
   align-items: center;

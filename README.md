@@ -1,0 +1,55 @@
+# GoBarber App (mobile)
+
+App mobile do GoBarber feito com Expo SDK 58 (React Native 0.88, New Architecture) e TypeScript.
+
+## Requisitos
+
+- Node `^22.13` ou `>=24.3`
+- Yarn 1.x
+- Um destes ambientes:
+  - **Celular físico** com o app **Expo Go** (versão compatível com o SDK 58), ou
+  - **Emulador Android** (Android Studio/AVD) com Expo Go instalado. Outra opção é usar um development build.
+- API do GoBarber rodando (por padrão na porta 3333)
+
+## Configuração da API
+
+A URL base vem da variável `EXPO_PUBLIC_API_URL`. Se ela não estiver definida, o app usa `http://10.0.2.2:3333`, que funciona no emulador Android.
+
+```bash
+cp .env.example .env.local
+# edite EXPO_PUBLIC_API_URL
+```
+
+- Emulador Android: `http://10.0.2.2:3333`
+- Celular físico (Expo Go): use o IP da sua máquina na rede local, ex. `http://192.168.0.10:3333`. O celular e o PC precisam estar na mesma rede.
+
+Reinicie o `expo start` depois de alterar a variável.
+
+## Rodando
+
+```bash
+yarn install
+npx expo start            # mostra o QR code para o Expo Go
+npx expo start --android  # abre no emulador Android
+```
+
+## Scripts
+
+| Comando          | O que faz                          |
+| ---------------- | ---------------------------------- |
+| `yarn start`     | Inicia o servidor de desenvolvimento |
+| `yarn test`      | Testes (jest-expo + Testing Library) |
+| `yarn lint`      | ESLint (`expo lint`)               |
+| `yarn typecheck` | Checagem de tipos (`tsc --noEmit`) |
+
+## Estrutura
+
+```
+src/
+  App.tsx           # fontes, NavigationContainer, providers
+  routes/           # stacks de autenticação e do app (native-stack) + tipos
+  hooks/auth.tsx    # sessão (AsyncStorage + axios)
+  services/api.ts   # cliente axios
+  components/       # Button, Input (react-hook-form)
+  pages/            # SignIn, SignUp, Dashboard e telas placeholder
+```
