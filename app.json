@@ -1,4 +1,39 @@
 {
-  "name": "appgobarber",
-  "displayName": "appgobarber"
+  "expo": {
+    "name": "GoBarber",
+    "slug": "gobarber",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#312e38",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.appgobarber"
+    },
+    "android": {
+      "package": "com.appgobarber",
+      "adaptiveIcon": {
+        "backgroundColor": "#312e38",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/RobotoSlab-Regular.ttf",
+            "./assets/fonts/RobotoSlab-Medium.ttf"
+          ]
+        }
+      ]
+    ]
+  }
 }
