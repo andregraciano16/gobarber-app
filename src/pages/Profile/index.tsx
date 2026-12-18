@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -21,7 +27,7 @@ import Input from '../../components/Input';
 import { useAuth, type User } from '../../hooks/auth';
 import api, { isUnauthorized, UPLOAD_TIMEOUT_MS } from '../../services/api';
 import type { AppScreenProps } from '../../routes/types';
-import { profileSchema, type ProfileFormData } from './schema';
+import { createProfileSchema, type ProfileFormData } from './schema';
 import {
   Container,
   BackButton,
@@ -83,16 +89,82 @@ const Profile: React.FC<AppScreenProps<'Profile'>> = ({ navigation }) => {
   const busyRef = useRef(false);
   const [busy, setBusy] = useState<Busy>(null);
 
-  const { control, handleSubmit } = useForm<ProfileFormData>({
-    resolver: zodResolver(profileSchema),
-    defaultValues: {
-      name: user?.name ?? '',
-      email: user?.email ?? '',
-      oldPassword: '',
-      password: '',
-      passwordConfirmation: '',
-    },
+  const currentEmail = user?.email ?? '';
+  const schema = useMemo(
+    () => createProfileSchema(currentEmail),
+    [currentEmail],
+  );
+
+  const { control, handleSubmit, getValues, resetField } =
+    useForm<ProfileFormData>({
+      resolver: zodResolver(schema),
+      defaultValues: {
+        name: user?.name ?? '',
+        email: user?.email ?? '',
+        oldPassword: '',
+        password: '',
+        passwordConfirmation: '',
+      },
+    });
+
+  const updateUserRef = useRef(updateUser);
+  useEffect(() => {
+    updateUserRef.current = updateUser;
+  }, [updateUser]);
+  // Nome e e-mail com que o formulário foi (re)iniciado, para saber o que a
+  // pessoa já editou.
+  const baselineRef = useRef({
+    name: user?.name ?? '',
+    email: user?.email ?? '',
   });
+  const mountedRef = useRef(true);
+  // Depois que um salvamento começa, a resposta do GET não pode sobrescrevê-lo.
+  const saveStartedRef = useRef(false);
+
+  // O e-mail guardado no aparelho pode estar desatualizado: confere no servidor.
+  useEffect(() => {
+    mountedRef.current = true;
+
+    api
+      .get<Partial<User>>('/profile')
+      .then(async response => {
+        const current = userRef.current;
+        const { id, name, email } = response.data ?? {};
+
+        if (
+          !mountedRef.current ||
+          saveStartedRef.current ||
+          !current ||
+          typeof name !== 'string' ||
+          typeof email !== 'string' ||
+          !name.trim() ||
+          !email.trim() ||
+          (id !== undefined && id !== current.id)
+        ) {
+          return;
+        }
+
+        const baseline = baselineRef.current;
+
+        if (getValues('name') === baseline.name && name !== baseline.name) {
+          resetField('name', { defaultValue: name });
+          baseline.name = name;
+        }
+        if (getValues('email') === baseline.email && email !== baseline.email) {
+          resetField('email', { defaultValue: email });
+          baseline.email = email;
+        }
+
+        if (name !== current.name || email !== current.email) {
+          await updateUserRef.current({ ...current, name, email });
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [getValues, resetField]);
 
   const storeUser = useCallback(
     async (updated: User): Promise<boolean> => {
@@ -118,6 +190,7 @@ const Profile: React.FC<AppScreenProps<'Profile'>> = ({ navigation }) => {
         return;
       }
       busyRef.current = true;
+      saveStartedRef.current = true;
       setBusy('saving');
 
       try {
@@ -128,6 +201,9 @@ const Profile: React.FC<AppScreenProps<'Profile'>> = ({ navigation }) => {
 
         if (data.oldPassword) {
           payload.oldPassword = data.oldPassword;
+        }
+
+        if (data.password) {
           payload.password = data.password;
           payload.passwordConfirmation = data.passwordConfirmation;
         }
@@ -147,6 +223,14 @@ const Profile: React.FC<AppScreenProps<'Profile'>> = ({ navigation }) => {
             Alert.alert('Erro na atualização', 'Este e-mail já está em uso.');
           } else if (message === 'Old password does not match') {
             Alert.alert('Erro na atualização', 'A senha atual está incorreta.');
+          } else if (
+            message ===
+            'You need to inform the old password to change the email'
+          ) {
+            Alert.alert(
+              'Erro na atualização',
+              'Informe a senha atual para trocar o e-mail.',
+            );
           } else {
             Alert.alert(
               'Erro na atualização',
