@@ -4,11 +4,14 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
+import { Alert } from 'react-native';
+import { isAxiosError, type InternalAxiosRequestConfig } from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import api from '../services/api';
+import api, { isUnauthorized } from '../services/api';
 
 // Chaves mantidas idênticas à versão anterior (inclusive o typo em
 // '@GoBarder:token') para preservar sessões já salvas no dispositivo.
@@ -19,7 +22,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  avatar_url: string;
+  avatar_url: string | null;
 }
 
 interface SignInCredentials {
@@ -36,6 +39,7 @@ interface AuthContextData {
   user: User | undefined;
   signIn(credentials: SignInCredentials): Promise<void>;
   signOut(): Promise<void>;
+  updateUser(user: User): Promise<void>;
   loading: boolean;
 }
 
@@ -49,9 +53,79 @@ function setAuthorizationHeader(token: string | undefined): void {
   }
 }
 
+function isSignInRequest(config: InternalAxiosRequestConfig): boolean {
+  return (
+    config.method?.toLowerCase() === 'post' &&
+    /^\/?sessions\/?$/.test(config.url ?? '')
+  );
+}
+
 const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const [data, setData] = useState<AuthState | undefined>(undefined);
   const [loading, setLoading] = useState(true);
+
+  // Sessão vigente, lida fora do ciclo de render (interceptor e updateUser).
+  const sessionRef = useRef<AuthState | undefined>(undefined);
+  // Gravações em fila: uma escrita antiga nunca termina depois de uma mais nova.
+  const storageQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  const applySession = useCallback((session: AuthState | undefined) => {
+    sessionRef.current = session;
+    setAuthorizationHeader(session?.token);
+    setData(session);
+  }, []);
+
+  const enqueueStorage = useCallback((write: () => Promise<void>) => {
+    const result = storageQueueRef.current.then(write);
+    storageQueueRef.current = result.catch(() => undefined);
+
+    return result;
+  }, []);
+
+  const signOut = useCallback(async () => {
+    // A memória é limpa antes do storage para que respostas simultâneas já
+    // encontrem a sessão encerrada.
+    applySession(undefined);
+
+    const remove = () =>
+      enqueueStorage(() => AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY]));
+
+    // Se a limpeza falhar, a sessão voltaria ao reabrir o app: tenta de novo e,
+    // persistindo a falha, rejeita para quem chamou avisar a pessoa.
+    try {
+      await remove();
+    } catch {
+      await remove();
+    }
+  }, [applySession, enqueueStorage]);
+
+  // Registrado na montagem, antes de a sessão salva ser carregada.
+  useEffect(() => {
+    const interceptorId = api.interceptors.response.use(
+      undefined,
+      (error: unknown) => {
+        const config = isAxiosError(error) ? error.config : undefined;
+        const session = sessionRef.current;
+
+        // O primeiro 401 encerra a sessão; os demais (simultâneos ou de um
+        // token antigo) não correspondem mais à sessão vigente.
+        if (
+          config &&
+          session &&
+          isUnauthorized(error) &&
+          !isSignInRequest(config) &&
+          config.headers.get('Authorization') === `Bearer ${session.token}`
+        ) {
+          signOut().catch(() => undefined);
+          Alert.alert('Sessão expirada', 'Faça login novamente.');
+        }
+
+        return Promise.reject(error);
+      },
+    );
+
+    return () => api.interceptors.response.eject(interceptorId);
+  }, [signOut]);
 
   useEffect(() => {
     async function loadStorageData(): Promise<void> {
@@ -64,21 +138,19 @@ const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
         if (token && user) {
           const parsedUser = JSON.parse(user) as User;
 
-          setAuthorizationHeader(token);
-          setData({ token, user: parsedUser });
+          applySession({ token, user: parsedUser });
         }
       } catch {
         // Dados corrompidos no storage: limpa e segue deslogado.
         await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY]).catch(() => undefined);
-        setAuthorizationHeader(undefined);
-        setData(undefined);
+        applySession(undefined);
       } finally {
         setLoading(false);
       }
     }
 
     loadStorageData();
-  }, []);
+  }, [applySession]);
 
   const signIn = useCallback(
     async ({ email, password }: SignInCredentials) => {
@@ -89,27 +161,41 @@ const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
 
       const { token, user } = response.data;
 
-      await AsyncStorage.multiSet([
-        [TOKEN_KEY, token],
-        [USER_KEY, JSON.stringify(user)],
-      ]);
+      await enqueueStorage(() =>
+        AsyncStorage.multiSet([
+          [TOKEN_KEY, token],
+          [USER_KEY, JSON.stringify(user)],
+        ]),
+      );
 
-      setAuthorizationHeader(token);
-      setData({ token, user });
+      applySession({ token, user });
     },
-    [],
+    [applySession, enqueueStorage],
   );
 
-  const signOut = useCallback(async () => {
-    await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY]);
+  const updateUser = useCallback(
+    async (user: User) => {
+      const session = sessionRef.current;
 
-    setAuthorizationHeader(undefined);
-    setData(undefined);
-  }, []);
+      // Sem sessão, ou resposta atrasada do usuário de uma sessão anterior.
+      if (!session || session.user.id !== user.id) {
+        return;
+      }
+
+      applySession({ token: session.token, user });
+
+      await enqueueStorage(async () => {
+        if (sessionRef.current?.token === session.token) {
+          await AsyncStorage.setItem(USER_KEY, JSON.stringify(user));
+        }
+      });
+    },
+    [applySession, enqueueStorage],
+  );
 
   const value = useMemo(
-    () => ({ user: data?.user, signIn, signOut, loading }),
-    [data, signIn, signOut, loading],
+    () => ({ user: data?.user, signIn, signOut, updateUser, loading }),
+    [data, signIn, signOut, updateUser, loading],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

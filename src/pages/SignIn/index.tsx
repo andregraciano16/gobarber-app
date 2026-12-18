@@ -62,7 +62,7 @@ const SignIn: React.FC<AuthScreenProps<'SignIn'>> = ({ navigation }) => {
       enabled
     >
       <ScrollView
-        contentContainerStyle={{ flex: 1 }}
+        contentContainerStyle={{ flexGrow: 1 }}
         keyboardShouldPersistTaps="handled"
       >
         <Container>

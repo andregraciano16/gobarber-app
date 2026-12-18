@@ -7,8 +7,8 @@ export type AuthStackParamList = {
 
 export type AppStackParamList = {
   Dashboard: undefined;
-  CreateAppointment: { providerId: string } | undefined;
-  AppointmentCreated: { date: number } | undefined;
+  CreateAppointment: { providerId: string };
+  AppointmentCreated: { date: number }; // epoch em ms
   Profile: undefined;
 };
 

@@ -51,5 +51,5 @@ src/
   hooks/auth.tsx    # sessão (AsyncStorage + axios)
   services/api.ts   # cliente axios
   components/       # Button, Input (react-hook-form)
-  pages/            # SignIn, SignUp, Dashboard e telas placeholder
+  pages/            # SignIn, SignUp, Dashboard, Profile, CreateAppointment e AppointmentCreated
 ```

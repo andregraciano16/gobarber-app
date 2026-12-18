@@ -6,13 +6,17 @@ interface ContainerProps {
   $isErrored: boolean;
 }
 
+export const Wrapper = styled.View`
+  width: 100%;
+  margin-bottom: 8px;
+`;
+
 export const Container = styled.View<ContainerProps>`
   width: 100%;
   height: 60px;
   padding: 0 10px;
   background: #232129;
   border-radius: 10px;
-  margin-bottom: 8px;
   border-width: 2px;
   border-color: #232129;
 
@@ -37,6 +41,13 @@ export const TextInput = styled.TextInput`
   color: #fff;
   font-size: 16px;
   font-family: 'RobotoSlab-Regular';
+`;
+
+export const ErrorText = styled.Text`
+  color: #f56565;
+  font-size: 14px;
+  font-family: 'RobotoSlab-Regular';
+  margin-top: 4px;
 `;
 
 export const Icon = styled(Feather)`

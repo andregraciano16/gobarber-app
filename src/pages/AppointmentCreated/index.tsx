@@ -1,15 +1,37 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import Feather from '@expo/vector-icons/Feather';
 
+import Button from '../../components/Button';
 import type { AppScreenProps } from '../../routes/types';
+import { formatFullDate } from '../../utils/date';
+import { ButtonWrapper, Container, Description, Title } from './styles';
 
-// Placeholder: tela ainda não implementada (Fase 5).
-const AppointmentCreated: React.FC<AppScreenProps<'AppointmentCreated'>> = () => (
-  <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-    <Text style={{ color: '#f4ede8', fontFamily: 'RobotoSlab-Regular' }}>
-      Agendamento criado
-    </Text>
-  </View>
-);
+const AppointmentCreated: React.FC<AppScreenProps<'AppointmentCreated'>> = ({
+  navigation,
+  route,
+}) => {
+  const date = new Date(route.params.date);
+
+  return (
+    <Container>
+      <Feather name="check" size={80} color="#04d361" />
+
+      <Title>Agendamento concluído</Title>
+      {Number.isNaN(date.getTime()) ? null : (
+        <Description>{formatFullDate(date)}</Description>
+      )}
+
+      <ButtonWrapper>
+        <Button
+          onPress={() =>
+            navigation.reset({ index: 0, routes: [{ name: 'Dashboard' }] })
+          }
+        >
+          Ok
+        </Button>
+      </ButtonWrapper>
+    </Container>
+  );
+};
 
 export default AppointmentCreated;

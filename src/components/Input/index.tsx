@@ -1,7 +1,9 @@
 import React, { useCallback, useState } from 'react';
 import type {
+  StyleProp,
   TextInputInstance,
   TextInputProps,
+  ViewStyle,
 } from 'react-native';
 import type Feather from '@expo/vector-icons/Feather';
 import {
@@ -11,7 +13,7 @@ import {
   type Path,
 } from 'react-hook-form';
 
-import { Container, TextInput, Icon } from './styles';
+import { Wrapper, Container, TextInput, Icon, ErrorText } from './styles';
 
 export type FeatherIconName = React.ComponentProps<typeof Feather>['name'];
 
@@ -20,6 +22,8 @@ interface InputProps<T extends FieldValues>
   name: Path<T>;
   control: Control<T>;
   icon: FeatherIconName;
+  /** Estilo do bloco campo + erro (ex.: `{ marginTop: 16 }` entre grupos). */
+  containerStyle?: StyleProp<ViewStyle>;
   ref?: React.Ref<TextInputInstance>;
 }
 
@@ -27,6 +31,7 @@ function Input<T extends FieldValues>({
   name,
   control,
   icon,
+  containerStyle,
   ref,
   onFocus,
   onBlur,
@@ -58,7 +63,8 @@ function Input<T extends FieldValues>({
   );
 
   return (
-    <Container
+    <Wrapper style={containerStyle}>
+      <Container
         $isFocused={isFocused}
         $isErrored={!!error}
         testID={`input-${name}`}
@@ -80,7 +86,12 @@ function Input<T extends FieldValues>({
           onFocus={handleFocus}
           onBlur={handleBlur}
         />
-    </Container>
+      </Container>
+
+      {!!error?.message && (
+        <ErrorText accessibilityLiveRegion="polite">{error.message}</ErrorText>
+      )}
+    </Wrapper>
   );
 }
 

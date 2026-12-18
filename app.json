@@ -33,6 +33,14 @@
             "./assets/fonts/RobotoSlab-Medium.ttf"
           ]
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O GoBarber precisa acessar suas fotos para você escolher a foto de perfil.",
+          "cameraPermission": "O GoBarber precisa acessar a câmera para você tirar a foto de perfil.",
+          "microphonePermission": false
+        }
       ]
     ]
   }
