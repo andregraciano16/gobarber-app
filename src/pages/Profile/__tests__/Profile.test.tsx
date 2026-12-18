@@ -23,18 +23,43 @@ jest.mock('expo-image-picker', () => ({
 const mockUpdateUser = jest.fn();
 const mockSignOut = jest.fn();
 
+const initialUser = {
+  id: '1',
+  name: 'João',
+  email: 'joao@gobarber.com',
+  avatar_url: null as string | null,
+};
+// Sessão simulada: updateUser troca o usuário e re-renderiza, como o provider.
+const mockAuth = {
+  user: initialUser,
+  listeners: new Set<() => void>(),
+};
+
 jest.mock('../../../hooks/auth', () => ({
-  useAuth: () => ({
-    user: {
-      id: '1',
-      name: 'João',
-      email: 'joao@gobarber.com',
-      avatar_url: null,
-    },
-    updateUser: mockUpdateUser,
-    signOut: mockSignOut,
-  }),
+  useAuth: () => {
+    const { useSyncExternalStore } = jest.requireActual('react');
+
+    useSyncExternalStore(
+      (listener: () => void) => {
+        mockAuth.listeners.add(listener);
+
+        return () => mockAuth.listeners.delete(listener);
+      },
+      () => mockAuth.user,
+    );
+
+    return {
+      user: mockAuth.user,
+      updateUser: mockUpdateUser,
+      signOut: mockSignOut,
+    };
+  },
 }));
+
+function setSessionUser(next: typeof initialUser) {
+  mockAuth.user = next;
+  mockAuth.listeners.forEach(listener => listener());
+}
 
 const picker = jest.mocked(ImagePicker);
 const navigation = {
@@ -104,9 +129,14 @@ const validAsset = {
 describe('Profile', () => {
   let put: jest.SpyInstance;
   let patch: jest.SpyInstance;
+  let get: jest.SpyInstance;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockAuth.user = initialUser;
+    get = jest.spyOn(api, 'get').mockResolvedValue({
+      data: { id: '1', name: 'João', email: 'joao@gobarber.com' },
+    });
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     put = jest.spyOn(api, 'put').mockResolvedValue({ data: savedUser });
     patch = jest.spyOn(api, 'patch').mockResolvedValue({ data: savedUser });
@@ -189,6 +219,7 @@ describe('Profile', () => {
       screen.getByPlaceholderText('E-mail'),
       'outro@gobarber.com',
     );
+    await user.type(screen.getByPlaceholderText('Senha atual'), '123456');
     await user.press(
       screen.getByRole('button', { name: 'Confirmar mudanças' }),
     );
@@ -223,6 +254,328 @@ describe('Profile', () => {
         'A senha atual está incorreta.',
       ),
     );
+  });
+
+  describe('troca de e-mail', () => {
+    const SAVE = { name: 'Confirmar mudanças' };
+
+    async function changeEmail(value: string) {
+      const user = userEvent.setup();
+
+      await user.clear(screen.getByPlaceholderText('E-mail'));
+      await user.type(screen.getByPlaceholderText('E-mail'), value);
+
+      return user;
+    }
+
+    it('e-mail mudado sem senha atual não chama a API', async () => {
+      await renderProfile();
+      const user = await changeEmail('novo@gobarber.com');
+
+      await user.press(screen.getByRole('button', SAVE));
+
+      expect(
+        screen.getByText('Informe a senha atual para trocar o e-mail'),
+      ).toBeOnTheScreen();
+      expect(put).not.toHaveBeenCalled();
+    });
+
+    it('e-mail mudado só com a senha atual envia sem password', async () => {
+      await renderProfile();
+      const user = await changeEmail('novo@gobarber.com');
+
+      await user.type(screen.getByPlaceholderText('Senha atual'), '123456');
+      await user.press(screen.getByRole('button', SAVE));
+
+      await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+      expect(put.mock.calls[0]).toEqual([
+        '/profile',
+        {
+          name: 'João',
+          email: 'novo@gobarber.com',
+          oldPassword: '123456',
+        },
+      ]);
+    });
+
+    it('e-mail mudado com nova senha envia tudo', async () => {
+      await renderProfile();
+      const user = await changeEmail('novo@gobarber.com');
+
+      await user.type(screen.getByPlaceholderText('Senha atual'), '123456');
+      await user.type(screen.getByPlaceholderText('Nova senha'), 'abcdef');
+      await user.type(screen.getByPlaceholderText('Confirmar senha'), 'abcdef');
+      await user.press(screen.getByRole('button', SAVE));
+
+      await waitFor(() =>
+        expect(put).toHaveBeenCalledWith('/profile', {
+          name: 'João',
+          email: 'novo@gobarber.com',
+          oldPassword: '123456',
+          password: 'abcdef',
+          passwordConfirmation: 'abcdef',
+        }),
+      );
+    });
+
+    it('e-mail mudado com nova senha inválida não chama a API', async () => {
+      await renderProfile();
+      const user = await changeEmail('novo@gobarber.com');
+
+      await user.type(screen.getByPlaceholderText('Senha atual'), '123456');
+      await user.type(screen.getByPlaceholderText('Nova senha'), 'abc');
+      await user.type(screen.getByPlaceholderText('Confirmar senha'), 'abd');
+      await user.press(screen.getByRole('button', SAVE));
+
+      expect(screen.getByText('No mínimo 6 dígitos')).toBeOnTheScreen();
+      expect(
+        screen.getByText('A senha informada é diferente'),
+      ).toBeOnTheScreen();
+      expect(put).not.toHaveBeenCalled();
+    });
+
+    it('e-mail mudado com confirmação sem nova senha exige a nova senha', async () => {
+      await renderProfile();
+      const user = await changeEmail('novo@gobarber.com');
+
+      await user.type(screen.getByPlaceholderText('Senha atual'), '123456');
+      await user.type(screen.getByPlaceholderText('Confirmar senha'), 'abcdef');
+      await user.press(screen.getByRole('button', SAVE));
+
+      expect(screen.getByText('Campo obrigatório')).toBeOnTheScreen();
+      expect(put).not.toHaveBeenCalled();
+    });
+
+    it('e-mail igual com espaços ao redor não exige senha atual', async () => {
+      await renderProfile();
+      const user = await changeEmail('  joao@gobarber.com  ');
+
+      await user.press(screen.getByRole('button', SAVE));
+
+      await waitFor(() =>
+        expect(put).toHaveBeenCalledWith('/profile', {
+          name: 'João',
+          email: 'joao@gobarber.com',
+        }),
+      );
+    });
+
+    it('e-mail novo com espaços ao redor é enviado sem espaços', async () => {
+      await renderProfile();
+      const user = await changeEmail('  novo@gobarber.com  ');
+
+      await user.type(screen.getByPlaceholderText('Senha atual'), '123456');
+      await user.press(screen.getByRole('button', SAVE));
+
+      await waitFor(() =>
+        expect(put).toHaveBeenCalledWith('/profile', {
+          name: 'João',
+          email: 'novo@gobarber.com',
+          oldPassword: '123456',
+        }),
+      );
+    });
+
+    it('e-mail igual com só a senha atual preenchida continua inválido', async () => {
+      await renderProfile();
+      const user = userEvent.setup();
+
+      await user.type(screen.getByPlaceholderText('Senha atual'), '123456');
+      await user.press(screen.getByRole('button', SAVE));
+
+      expect(screen.getAllByText('Campo obrigatório').length).toBeGreaterThan(
+        0,
+      );
+      expect(put).not.toHaveBeenCalled();
+    });
+
+    it('mapeia o erro de senha atual ausente vindo da API', async () => {
+      put.mockRejectedValue(
+        axiosError(
+          400,
+          'You need to inform the old password to change the email',
+        ),
+      );
+      await renderProfile();
+      const user = await changeEmail('novo@gobarber.com');
+
+      await user.type(screen.getByPlaceholderText('Senha atual'), '123456');
+      await user.press(screen.getByRole('button', SAVE));
+
+      await waitFor(() =>
+        expect(Alert.alert).toHaveBeenCalledWith(
+          'Erro na atualização',
+          'Informe a senha atual para trocar o e-mail.',
+        ),
+      );
+    });
+  });
+
+  describe('e-mail desatualizado no aparelho', () => {
+    const SAVE = { name: 'Confirmar mudanças' };
+    const remote = { id: '1', name: 'João', email: 'b@gobarber.com' };
+
+    function deferredGet() {
+      let resolve: (v: unknown) => void = () => undefined;
+      get.mockReturnValue(new Promise(r => (resolve = r)));
+
+      return (data: unknown = remote) => act(async () => resolve({ data }));
+    }
+
+    beforeEach(() => {
+      mockAuth.user = { ...initialUser, avatar_url: 'foto.jpg' };
+      mockUpdateUser.mockImplementation(async (next: typeof initialUser) =>
+        setSessionUser(next),
+      );
+    });
+
+    it('mostra o e-mail do servidor, salva só o nome sem senha e preserva o avatar', async () => {
+      get.mockResolvedValue({ data: remote });
+      const user = userEvent.setup();
+      await renderProfile();
+
+      await waitFor(() =>
+        expect(screen.getByPlaceholderText('E-mail').props.value).toBe(
+          'b@gobarber.com',
+        ),
+      );
+      expect(mockUpdateUser).toHaveBeenCalledWith({
+        id: '1',
+        name: 'João',
+        email: 'b@gobarber.com',
+        avatar_url: 'foto.jpg',
+      });
+
+      await user.clear(screen.getByPlaceholderText('Nome'));
+      await user.type(screen.getByPlaceholderText('Nome'), 'Maria');
+      await user.press(screen.getByRole('button', SAVE));
+
+      await waitFor(() =>
+        expect(put).toHaveBeenCalledWith('/profile', {
+          name: 'Maria',
+          email: 'b@gobarber.com',
+        }),
+      );
+    });
+
+    it('não sobrescreve o e-mail já digitado e passa a comparar com o do servidor', async () => {
+      const respond = deferredGet();
+      const user = userEvent.setup();
+      await renderProfile();
+
+      await user.clear(screen.getByPlaceholderText('E-mail'));
+      await user.type(screen.getByPlaceholderText('E-mail'), 'b@gobarber.com');
+      await respond();
+
+      expect(screen.getByPlaceholderText('E-mail').props.value).toBe(
+        'b@gobarber.com',
+      );
+      await user.press(screen.getByRole('button', SAVE));
+
+      await waitFor(() =>
+        expect(put).toHaveBeenCalledWith('/profile', {
+          name: 'João',
+          email: 'b@gobarber.com',
+        }),
+      );
+    });
+
+    it('e-mail digitado diferente do servidor continua exigindo a senha atual', async () => {
+      const respond = deferredGet();
+      const user = userEvent.setup();
+      await renderProfile();
+
+      await user.clear(screen.getByPlaceholderText('E-mail'));
+      await user.type(screen.getByPlaceholderText('E-mail'), 'c@gobarber.com');
+      await respond();
+      await user.press(screen.getByRole('button', SAVE));
+
+      expect(screen.getByPlaceholderText('E-mail').props.value).toBe(
+        'c@gobarber.com',
+      );
+      expect(
+        screen.getByText('Informe a senha atual para trocar o e-mail'),
+      ).toBeOnTheScreen();
+      expect(put).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['rede', () => Promise.reject(new Error('rede'))],
+      ['401', () => Promise.reject(axiosError(401))],
+      [
+        'gravação no aparelho',
+        () => {
+          // O estado em memória muda; só a gravação no aparelho falha.
+          mockUpdateUser.mockImplementation(
+            async (next: typeof initialUser) => {
+              setSessionUser(next);
+              throw new Error('storage');
+            },
+          );
+
+          return Promise.resolve({ data: remote });
+        },
+      ],
+    ])(
+      'falha do GET (%s) é silenciosa e a tela segue funcional',
+      async (_n, make) => {
+        get.mockImplementation(make);
+        const user = userEvent.setup();
+        await renderProfile();
+
+        await waitFor(() => expect(get).toHaveBeenCalledWith('/profile'));
+        await act(async () => undefined);
+
+        expect(Alert.alert).not.toHaveBeenCalled();
+        await user.press(screen.getByRole('button', SAVE));
+        await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+      },
+    );
+
+    it('resposta do GET depois de iniciar o PUT é ignorada', async () => {
+      const respond = deferredGet();
+      let finish: (v: unknown) => void = () => undefined;
+      put.mockReturnValue(new Promise(r => (finish = r)));
+      const user = userEvent.setup();
+      await renderProfile();
+
+      await user.press(screen.getByRole('button', SAVE));
+      await respond();
+
+      expect(screen.getByPlaceholderText('E-mail').props.value).toBe(
+        'joao@gobarber.com',
+      );
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+
+      await act(async () => finish({ data: savedUser }));
+    });
+
+    it('resposta do GET depois de desmontar é ignorada', async () => {
+      const respond = deferredGet();
+      await renderProfile();
+
+      await screen.unmount();
+      await respond();
+
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+    });
+
+    it('resposta inválida ou de outro usuário é ignorada', async () => {
+      get.mockResolvedValue({ data: { ...remote, id: '2' } });
+      await renderProfile();
+      await act(async () => undefined);
+
+      expect(screen.getByPlaceholderText('E-mail').props.value).toBe(
+        'joao@gobarber.com',
+      );
+
+      await screen.unmount();
+      get.mockResolvedValue({ data: [] });
+      await renderProfile();
+      await act(async () => undefined);
+
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+    });
   });
 
   it('401 não mostra aviso', async () => {

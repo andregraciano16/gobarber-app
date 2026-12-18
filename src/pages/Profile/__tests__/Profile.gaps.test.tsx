@@ -171,6 +171,7 @@ describe('Profile - lacunas e tentativas de quebrar', () => {
     navigation.isFocused.mockReturnValue(true);
     mockSession.user = loggedUser;
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    jest.spyOn(api, 'get').mockResolvedValue({ data: loggedUser });
     put = jest.spyOn(api, 'put').mockResolvedValue({ data: savedUser });
     patch = jest.spyOn(api, 'patch').mockResolvedValue({ data: savedUser });
     mockUpdateUser.mockResolvedValue(undefined);

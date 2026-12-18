@@ -120,6 +120,9 @@ describe('integração: AuthProvider + rotas reais', () => {
     delete api.defaults.headers.common.Authorization;
     alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     get = jest.spyOn(api, 'get').mockImplementation((async (url: string) => {
+      if (url === '/profile') {
+        return { data: sessionUser };
+      }
       if (url === '/providers') {
         return { data: [ana, bia] };
       }
@@ -228,12 +231,14 @@ describe('integração: AuthProvider + rotas reais', () => {
     await user.type(screen.getByPlaceholderText('Nome'), 'Maria');
     await user.clear(screen.getByPlaceholderText('E-mail'));
     await user.type(screen.getByPlaceholderText('E-mail'), 'maria@gobarber.com');
+    await user.type(screen.getByPlaceholderText('Senha atual'), '123456');
     await user.press(screen.getByRole('button', { name: 'Confirmar mudanças' }));
 
     expect(put).toHaveBeenCalledTimes(1);
     expect(put).toHaveBeenCalledWith('/profile', {
       name: 'Maria',
       email: 'maria@gobarber.com',
+      oldPassword: '123456',
     });
     expect(await screen.findByText('Maria')).toBeOnTheScreen();
     expect(JSON.parse((await AsyncStorage.getItem(USER_KEY))!)).toMatchObject({
