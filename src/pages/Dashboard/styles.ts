@@ -1,7 +1,7 @@
 import { styled } from 'styled-components/native';
 import { FlatList, type FlatListProps } from 'react-native';
 
-import type { Provider } from './index';
+import type { Provider } from '../../types/provider';
 
 export const Container = styled.View`
   flex: 1;
@@ -21,6 +21,8 @@ export const Header = styled.View<HeaderProps>`
 `;
 
 export const HeaderTitle = styled.Text`
+  flex: 1;
+  margin-right: 16px;
   color: #f4ede8;
   font-size: 20px;
   font-family: 'RobotoSlab-Regular';
@@ -34,12 +36,56 @@ export const UserName = styled.Text`
 
 export const ProfileButton = styled.TouchableOpacity``;
 
-export const UserAvatar = styled.Image`
-  width: 56px;
-  height: 56px;
-  border-radius: 28px;
-`;
-
 export const ProvidersList = styled(
   FlatList as React.ComponentType<FlatListProps<Provider>>,
-)``;
+)`
+  flex: 1;
+`;
+
+export const ProvidersListTitle = styled.Text`
+  color: #f4ede8;
+  font-size: 24px;
+  font-family: 'RobotoSlab-Medium';
+  margin-bottom: 24px;
+`;
+
+export const ProviderCard = styled.TouchableOpacity`
+  background: #3e3b47;
+  border-radius: 10px;
+  padding: 20px;
+  margin-bottom: 16px;
+
+  flex-direction: row;
+  align-items: center;
+`;
+
+export const ProviderInfo = styled.View`
+  flex: 1;
+  margin-left: 20px;
+`;
+
+export const ProviderName = styled.Text`
+  color: #f4ede8;
+  font-size: 18px;
+  font-family: 'RobotoSlab-Medium';
+`;
+
+export const ProviderMeta = styled.View`
+  flex-direction: row;
+  align-items: center;
+  margin-top: 8px;
+`;
+
+export const ProviderMetaText = styled.Text`
+  color: #999591;
+  font-family: 'RobotoSlab-Regular';
+  margin-left: 8px;
+`;
+
+export const Message = styled.Text`
+  color: #999591;
+  font-size: 16px;
+  font-family: 'RobotoSlab-Regular';
+  text-align: center;
+  margin: 24px 0 16px;
+`;

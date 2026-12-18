@@ -65,6 +65,7 @@ describe('SignIn', () => {
     expect(screen.getByTestId('input-password')).not.toHaveStyle({
       borderColor: '#c53030',
     });
+    expect(screen.getByText('Digite um e-mail válido')).toBeOnTheScreen();
     expect(mockSignIn).not.toHaveBeenCalled();
   });
 

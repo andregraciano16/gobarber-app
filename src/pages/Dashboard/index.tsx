@@ -1,43 +1,96 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator } from 'react-native';
+import Feather from '@expo/vector-icons/Feather';
+import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import Avatar from '../../components/Avatar';
+import Button from '../../components/Button';
 import { useAuth } from '../../hooks/auth';
-import api from '../../services/api';
+import api, { isUnauthorized } from '../../services/api';
 import type { AppScreenProps } from '../../routes/types';
+import type { Provider } from '../../types/provider';
 import {
   Container,
   Header,
   HeaderTitle,
   UserName,
   ProfileButton,
-  UserAvatar,
   ProvidersList,
+  ProvidersListTitle,
+  ProviderCard,
+  ProviderInfo,
+  ProviderName,
+  ProviderMeta,
+  ProviderMetaText,
+  Message,
 } from './styles';
 
-export interface Provider {
-  id: string;
-  name: string;
-  avatar_url: string;
-}
+const Dashboard: React.FC<AppScreenProps<'Dashboard'>> = ({ navigation }) => {
+  const { user } = useAuth();
+  const { top, bottom } = useSafeAreaInsets();
 
-const Dashboard: React.FC<AppScreenProps<'Dashboard'>> = () => {
-  const { signOut, user } = useAuth();
-  const { top } = useSafeAreaInsets();
+  // undefined = ainda não carregado.
+  const [providers, setProviders] = useState<Provider[] | undefined>(undefined);
+  const [hasError, setHasError] = useState(false);
+  const lastRequestRef = useRef(0);
 
-  const [providers, setProviders] = useState<Provider[]>([]);
+  const loadProviders = useCallback(async () => {
+    lastRequestRef.current += 1;
+    const request = lastRequestRef.current;
 
-  const navigateToProfile = useCallback(() => {
-    // Comportamento original mantido: o botão de perfil faz logout.
-    // A navegação para 'Profile' fica para quando a tela existir (Fase 5).
-    signOut();
-  }, [signOut]);
+    setHasError(false);
 
-  useEffect(() => {
-    api
-      .get<Provider[]>('/providers')
-      .then(response => setProviders(response.data))
-      .catch(() => setProviders([]));
+    try {
+      const response = await api.get<Provider[]>('/providers');
+
+      if (request === lastRequestRef.current) {
+        setProviders(response.data);
+      }
+    } catch (error) {
+      if (request !== lastRequestRef.current || isUnauthorized(error)) {
+        return;
+      }
+
+      // Uma lista já carregada continua na tela se a atualização falhar.
+      setProviders(current => (current?.length ? current : undefined));
+      setHasError(true);
+    }
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadProviders();
+
+      return () => {
+        // Descarta respostas que chegarem depois de sair da tela.
+        lastRequestRef.current += 1;
+      };
+    }, [loadProviders]),
+  );
+
+  const renderListState = () => {
+    if (hasError) {
+      return (
+        <>
+          <Message>Não foi possível carregar os cabeleireiros.</Message>
+          <Button onPress={loadProviders}>Tentar novamente</Button>
+        </>
+      );
+    }
+
+    if (!providers) {
+      return (
+        <ActivityIndicator
+          accessibilityLabel="Carregando cabeleireiros"
+          size="large"
+          color="#999"
+        />
+      );
+    }
+
+    return <Message>Nenhum cabeleireiro disponível.</Message>;
+  };
 
   return (
     <Container>
@@ -46,15 +99,46 @@ const Dashboard: React.FC<AppScreenProps<'Dashboard'>> = () => {
           Bem vindo, {'\n'}
           <UserName>{user?.name}</UserName>
         </HeaderTitle>
-        <ProfileButton onPress={navigateToProfile}>
-          <UserAvatar source={{ uri: user?.avatar_url }} />
+        <ProfileButton
+          accessibilityRole="button"
+          accessibilityLabel="Abrir perfil"
+          onPress={() => navigation.navigate('Profile')}
+        >
+          <Avatar uri={user?.avatar_url} size={56} />
         </ProfileButton>
       </Header>
 
       <ProvidersList
         data={providers}
         keyExtractor={provider => provider.id}
-        renderItem={({ item }) => <UserName>{item.name}</UserName>}
+        contentContainerStyle={{
+          paddingTop: 32,
+          paddingHorizontal: 24,
+          paddingBottom: 16 + bottom,
+        }}
+        ListHeaderComponent={
+          <ProvidersListTitle>Cabeleireiros</ProvidersListTitle>
+        }
+        ListEmptyComponent={renderListState()}
+        renderItem={({ item }) => (
+          <ProviderCard
+            accessibilityRole="button"
+            accessibilityLabel={`${item.name}, 8h às 18h`}
+            onPress={() =>
+              navigation.navigate('CreateAppointment', { providerId: item.id })
+            }
+          >
+            <Avatar uri={item.avatar_url} size={72} />
+
+            <ProviderInfo>
+              <ProviderName>{item.name}</ProviderName>
+              <ProviderMeta>
+                <Feather name="clock" size={14} color="#ff9000" />
+                <ProviderMetaText>8h às 18h</ProviderMetaText>
+              </ProviderMeta>
+            </ProviderInfo>
+          </ProviderCard>
+        )}
       />
     </Container>
   );
