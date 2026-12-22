@@ -11,11 +11,13 @@ import {
 import Feather from '@expo/vector-icons/Feather';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { isAxiosError } from 'axios';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Button from '../../components/Button';
 import Input from '../../components/Input';
 import { useAuth } from '../../hooks/auth';
+import { tooManyAttemptsMessage } from '../../services/api';
 import type { AuthScreenProps } from '../../routes/types';
 import logoImg from '../../assets/logo.png';
 import { signInSchema, type SignInFormData } from './schema';
@@ -43,11 +45,22 @@ const SignIn: React.FC<AuthScreenProps<'SignIn'>> = ({ navigation }) => {
     async (data: SignInFormData) => {
       try {
         await signIn({ email: data.email, password: data.password });
-      } catch {
-        Alert.alert(
-          'Erro na autenticação',
-          'Ocorreu um erro ao fazer login, cheque as credenciais',
-        );
+      } catch (error) {
+        const blocked = tooManyAttemptsMessage(error);
+
+        if (blocked) {
+          Alert.alert('Muitas tentativas', blocked);
+        } else if (isAxiosError(error) && !error.response) {
+          Alert.alert(
+            'Erro na autenticação',
+            'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.',
+          );
+        } else {
+          Alert.alert(
+            'Erro na autenticação',
+            'Ocorreu um erro ao fazer login, cheque as credenciais',
+          );
+        }
       }
     },
     [signIn],

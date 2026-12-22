@@ -25,7 +25,11 @@ import Avatar from '../../components/Avatar';
 import Button from '../../components/Button';
 import Input from '../../components/Input';
 import { useAuth, type User } from '../../hooks/auth';
-import api, { isUnauthorized, UPLOAD_TIMEOUT_MS } from '../../services/api';
+import api, {
+  isUnauthorized,
+  tooManyAttemptsMessage,
+  UPLOAD_TIMEOUT_MS,
+} from '../../services/api';
 import type { AppScreenProps } from '../../routes/types';
 import { createProfileSchema, type ProfileFormData } from './schema';
 import {
@@ -217,9 +221,12 @@ const Profile: React.FC<AppScreenProps<'Profile'>> = ({ navigation }) => {
             return;
           }
 
+          const blocked = tooManyAttemptsMessage(error);
           const message = apiMessage(error);
 
-          if (message === 'Email already in use') {
+          if (blocked) {
+            Alert.alert('Muitas tentativas', blocked);
+          } else if (message === 'Email already in use') {
             Alert.alert('Erro na atualização', 'Este e-mail já está em uso.');
           } else if (message === 'Old password does not match') {
             Alert.alert('Erro na atualização', 'A senha atual está incorreta.');

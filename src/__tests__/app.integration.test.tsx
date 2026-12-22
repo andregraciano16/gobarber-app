@@ -312,6 +312,44 @@ describe('integração: AuthProvider + rotas reais', () => {
     expect(await AsyncStorage.getItem(TOKEN_KEY)).toBeNull();
   });
 
+  it('429 durante o PUT do perfil: avisa e mantém a sessão', async () => {
+    await seedSession();
+    const user = userEvent.setup();
+    await renderApp();
+    await screen.findByText('Ana');
+    await user.press(screen.getByRole('button', { name: 'Abrir perfil' }));
+    await screen.findByText('Meu perfil');
+    jest.spyOn(api, 'put').mockRestore();
+    api.defaults.adapter = async config => {
+      throw new AxiosError(
+        'Too Many Requests',
+        'ERR_BAD_REQUEST',
+        config,
+        undefined,
+        {
+          status: 429,
+          statusText: 'Too Many Requests',
+          data: { retryAfter: 120 },
+          headers: {},
+          config,
+        },
+      );
+    };
+
+    await user.press(screen.getByRole('button', { name: 'Confirmar mudanças' }));
+
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith(
+        'Muitas tentativas',
+        'Tente novamente em 2 minutos.',
+      ),
+    );
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Meu perfil')).toBeOnTheScreen();
+    expect(await AsyncStorage.getItem(TOKEN_KEY)).toBe('tok');
+    expect(api.defaults.headers.common.Authorization).toBe('Bearer tok');
+  });
+
   it('18) Sair só limpa a sessão depois de confirmar', async () => {
     await seedSession();
     const user = userEvent.setup();
