@@ -245,6 +245,16 @@ describe('CreateAppointment - lacunas e tentativas de quebrar', () => {
     it('voltar fisicamente durante o POST e sucesso depois: sem reset, só avisa', async () => {
       const request = deferred();
       post.mockReturnValue(request.promise);
+      // Instante diferente do cálculo local: o aviso mostra a hora escolhida.
+      dayHandler = async () => ({
+        data: [
+          {
+            hour: 10,
+            available: true,
+            date: new Date(2026, 11, 21, 13).toISOString(),
+          },
+        ],
+      });
       const user = userEvent.setup();
       const navigation = await renderScreen('p1', true);
       await pickDay('21 de dezembro');
