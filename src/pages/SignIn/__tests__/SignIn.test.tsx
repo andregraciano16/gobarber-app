@@ -154,6 +154,30 @@ describe('SignIn', () => {
     });
   });
 
+  it('navega para a recuperação de senha sem e-mail', async () => {
+    const user = userEvent.setup();
+    await renderSignIn();
+
+    await user.press(screen.getByText('Esqueci minha senha'));
+
+    expect(navigation.navigate).toHaveBeenCalledWith('ForgotPassword', {
+      email: '',
+    });
+  });
+
+  it('leva o e-mail digitado, sem validar, para a recuperação', async () => {
+    const user = userEvent.setup();
+    await renderSignIn();
+
+    await user.type(screen.getByPlaceholderText('E-mail'), 'joao@');
+    await user.press(screen.getByText('Esqueci minha senha'));
+
+    expect(navigation.navigate).toHaveBeenCalledWith('ForgotPassword', {
+      email: 'joao@',
+    });
+    expect(screen.queryByText('Digite um e-mail válido')).toBeNull();
+  });
+
   it('navega para o cadastro', async () => {
     const user = userEvent.setup();
     await renderSignIn();

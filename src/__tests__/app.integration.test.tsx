@@ -140,6 +140,46 @@ describe('integração: AuthProvider + rotas reais', () => {
     jest.useRealTimers();
   });
 
+  it('recuperar senha: leva o e-mail, envia e volta ao login', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.type(
+      await screen.findByPlaceholderText('E-mail'),
+      'joao@gobarber.com',
+    );
+    await user.press(screen.getByText('Esqueci minha senha'));
+
+    expect(await screen.findByText('Recupere sua senha')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Recuperar' }));
+
+    expect(post).toHaveBeenCalledWith('/password/forgot', {
+      email: 'joao@gobarber.com',
+    });
+    expect(await screen.findByText('Faça seu logon')).toBeOnTheScreen();
+    expect(screen.queryByText('Recupere sua senha')).toBeNull();
+    expect(alert).toHaveBeenCalledTimes(1);
+  });
+
+  it('recuperar senha: voltar durante o envio não avisa quando a resposta chega', async () => {
+    let resolve!: (value: unknown) => void;
+    post.mockReturnValue(new Promise(done => (resolve = done)));
+    const user = userEvent.setup();
+    await renderApp();
+    await user.press(await screen.findByText('Esqueci minha senha'));
+    await user.type(
+      await screen.findByPlaceholderText('E-mail'),
+      'joao@gobarber.com',
+    );
+    await user.press(screen.getByRole('button', { name: 'Recuperar' }));
+    await user.press(screen.getByText('Voltar para logon'));
+
+    await act(async () => resolve({ data: {} }));
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(alert).not.toHaveBeenCalled();
+    expect(screen.getByText('Faça seu logon')).toBeOnTheScreen();
+  });
+
   it('c) Dashboard -> CreateAppointment -> sucesso -> voltar cai no Dashboard', async () => {
     await seedSession();
     const user = userEvent.setup();

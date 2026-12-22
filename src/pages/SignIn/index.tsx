@@ -36,7 +36,7 @@ const SignIn: React.FC<AuthScreenProps<'SignIn'>> = ({ navigation }) => {
   const { bottom } = useSafeAreaInsets();
   const { signIn } = useAuth();
 
-  const { control, handleSubmit } = useForm<SignInFormData>({
+  const { control, handleSubmit, getValues } = useForm<SignInFormData>({
     resolver: zodResolver(signInSchema),
     defaultValues: { email: '', password: '' },
   });
@@ -113,9 +113,11 @@ const SignIn: React.FC<AuthScreenProps<'SignIn'>> = ({ navigation }) => {
           </Form>
 
           <ForgotPassword
-            onPress={() => {
-              // Recuperação de senha ainda não implementada no app.
-            }}
+            onPress={() =>
+              navigation.navigate('ForgotPassword', {
+                email: getValues('email'),
+              })
+            }
           >
             <ForgotPasswordText>Esqueci minha senha</ForgotPasswordText>
           </ForgotPassword>
