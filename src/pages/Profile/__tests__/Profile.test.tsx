@@ -22,6 +22,12 @@ jest.mock('expo-image-picker', () => ({
 
 const mockUpdateUser = jest.fn();
 const mockSignOut = jest.fn();
+const mockSavePassword = jest.fn();
+const mockFinishPassword = jest.fn();
+const mockStartPasswordChange = jest.fn(() => ({
+  save: mockSavePassword,
+  finish: mockFinishPassword,
+}));
 
 const initialUser = {
   id: '1',
@@ -52,6 +58,7 @@ jest.mock('../../../hooks/auth', () => ({
       user: mockAuth.user,
       updateUser: mockUpdateUser,
       signOut: mockSignOut,
+      startPasswordChange: mockStartPasswordChange,
     };
   },
 }));
@@ -142,6 +149,75 @@ describe('Profile', () => {
     patch = jest.spyOn(api, 'patch').mockResolvedValue({ data: savedUser });
     mockUpdateUser.mockResolvedValue(undefined);
     mockSignOut.mockResolvedValue(undefined);
+    mockSavePassword.mockResolvedValue(undefined);
+  });
+
+  describe('troca de senha e sessão', () => {
+    async function submitNewPassword() {
+      const user = userEvent.setup();
+      await renderProfile();
+
+      await user.type(screen.getByPlaceholderText('Senha atual'), '123456');
+      await user.type(screen.getByPlaceholderText('Nova senha'), 'abcdef');
+      await user.type(screen.getByPlaceholderText('Confirmar senha'), 'abcdef');
+      await user.press(
+        screen.getByRole('button', { name: 'Confirmar mudanças' }),
+      );
+    }
+
+    it.each([
+      ['com token', { ...savedUser, token: 'novo' }],
+      ['sem token (API atual)', savedUser],
+    ])('salva pela troca de senha, %s, e a encerra depois', async (_, data) => {
+      put.mockResolvedValue({ data });
+
+      await submitNewPassword();
+
+      await waitFor(() => expect(mockFinishPassword).toHaveBeenCalledTimes(1));
+      expect(mockStartPasswordChange).toHaveBeenCalledTimes(1);
+      expect(mockStartPasswordChange.mock.invocationCallOrder[0]).toBeLessThan(
+        put.mock.invocationCallOrder[0],
+      );
+      expect(mockSavePassword).toHaveBeenCalledWith(data);
+      expect(mockSavePassword.mock.invocationCallOrder[0]).toBeLessThan(
+        mockFinishPassword.mock.invocationCallOrder[0],
+      );
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+      expect(Alert.alert).toHaveBeenCalledWith('Perfil atualizado com sucesso!');
+    });
+
+    it.each([401, 400, 500])('encerra a troca quando o PUT falha com %p', async status => {
+      put.mockRejectedValue(axiosError(status));
+
+      await submitNewPassword();
+
+      await waitFor(() => expect(mockFinishPassword).toHaveBeenCalledTimes(1));
+      expect(mockSavePassword).not.toHaveBeenCalled();
+    });
+
+    it('falha ao gravar avisa que salvou no servidor e encerra a troca', async () => {
+      mockSavePassword.mockRejectedValue(new Error('storage'));
+
+      await submitNewPassword();
+
+      await waitFor(() => expect(mockFinishPassword).toHaveBeenCalledTimes(1));
+      expect(Alert.alert).toHaveBeenCalledWith(
+        'Dados salvos no servidor',
+        expect.any(String),
+      );
+    });
+
+    it('troca só de nome/e-mail não inicia troca de senha', async () => {
+      const user = userEvent.setup();
+      await renderProfile();
+
+      await user.press(
+        screen.getByRole('button', { name: 'Confirmar mudanças' }),
+      );
+
+      await waitFor(() => expect(mockUpdateUser).toHaveBeenCalled());
+      expect(mockStartPasswordChange).not.toHaveBeenCalled();
+    });
   });
 
   it('envia PUT sem campos de senha', async () => {

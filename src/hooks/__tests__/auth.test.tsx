@@ -228,6 +228,207 @@ describe('hook de auth', () => {
     );
   });
 
+  describe('troca de senha', () => {
+    const originalAdapter = api.defaults.adapter;
+    const updated = { ...user, name: 'João Silva' };
+    let alert: jest.SpyInstance;
+
+    beforeEach(() => {
+      alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+      api.defaults.adapter = async config => {
+        throw unauthorized(config);
+      };
+    });
+
+    afterEach(() => {
+      api.defaults.adapter = originalAdapter;
+    });
+
+    const fail401 = () =>
+      act(async () => {
+        await api.get('/profile').catch(() => undefined);
+      });
+
+    async function expectNewSession() {
+      expect(api.defaults.headers.common.Authorization).toBe('Bearer novo');
+      expect(await AsyncStorage.getItem(TOKEN_KEY)).toBe('novo');
+      expect(await AsyncStorage.getItem(USER_KEY)).toBe(
+        JSON.stringify(updated),
+      );
+    }
+
+    async function expectExpired(
+      result: { current: ReturnType<typeof useAuth> },
+    ) {
+      expect(alert).toHaveBeenCalledTimes(1);
+      expect(alert).toHaveBeenCalledWith(
+        'Sessão expirada',
+        'Faça login novamente.',
+      );
+      expect(result.current.user).toBeUndefined();
+      expect(await AsyncStorage.getItem(TOKEN_KEY)).toBeNull();
+    }
+
+    it('passa a usar o token novo e não o grava dentro do usuário', async () => {
+      const { result } = await renderWithSession();
+      const multiSet = jest.spyOn(AsyncStorage, 'multiSet');
+      multiSet.mockClear();
+
+      await act(async () => {
+        const change = result.current.startPasswordChange();
+        await change.save({ ...updated, token: 'novo' });
+        change.finish();
+      });
+
+      expect(result.current.user).toEqual(updated);
+      expect(multiSet).toHaveBeenCalledWith([
+        [TOKEN_KEY, 'novo'],
+        [USER_KEY, JSON.stringify(updated)],
+      ]);
+      await expectNewSession();
+    });
+
+    it('401 do token antigo antes da resposta não desloga', async () => {
+      const { result } = await renderWithSession();
+      const change = result.current.startPasswordChange();
+
+      await fail401();
+      expect(result.current.user).toEqual(user);
+      await act(async () => {
+        await change.save({ ...updated, token: 'novo' });
+        change.finish();
+      });
+
+      expect(alert).not.toHaveBeenCalled();
+      await expectNewSession();
+    });
+
+    it('401 do token antigo depois da resposta é ignorado', async () => {
+      const { result } = await renderWithSession();
+      let fail!: () => void;
+      api.defaults.adapter = config =>
+        new Promise((_, reject) => {
+          fail = () => reject(unauthorized(config));
+        });
+      const late = api.get('/providers').catch(() => undefined);
+      await waitFor(() => expect(fail).toBeDefined());
+
+      await act(async () => {
+        const change = result.current.startPasswordChange();
+        await change.save({ ...updated, token: 'novo' });
+        change.finish();
+        fail();
+        await late;
+      });
+
+      expect(alert).not.toHaveBeenCalled();
+      await expectNewSession();
+    });
+
+    it('PUT com 401 encerra a sessão ao fim da troca, com um só aviso', async () => {
+      const { result } = await renderWithSession();
+      const change = result.current.startPasswordChange();
+
+      await fail401();
+      await fail401();
+      expect(alert).not.toHaveBeenCalled();
+      await act(async () => change.finish());
+
+      await expectExpired(result);
+    });
+
+    it('API sem token: preserva o token e um 401 adiado ainda encerra', async () => {
+      const { result } = await renderWithSession();
+      const change = result.current.startPasswordChange();
+
+      await act(async () => {
+        await change.save(updated);
+      });
+      expect(await AsyncStorage.getItem(TOKEN_KEY)).toBe('tok');
+      expect(result.current.user).toEqual(updated);
+      await fail401();
+      await act(async () => change.finish());
+
+      await expectExpired(result);
+    });
+
+    it('só decide quando todas as trocas terminam', async () => {
+      const { result } = await renderWithSession();
+      const first = result.current.startPasswordChange();
+      const second = result.current.startPasswordChange();
+
+      await fail401();
+      await act(async () => first.finish());
+      expect(alert).not.toHaveBeenCalled();
+      await act(async () => second.finish());
+
+      await expectExpired(result);
+    });
+
+    it('logout durante a troca não é desfeito pela resposta', async () => {
+      const { result } = await renderWithSession();
+      const change = result.current.startPasswordChange();
+
+      await fail401();
+      await act(async () => {
+        await result.current.signOut();
+        await change.save({ ...updated, token: 'novo' });
+        change.finish();
+      });
+
+      expect(alert).not.toHaveBeenCalled();
+      expect(result.current.user).toBeUndefined();
+      expect(api.defaults.headers.common.Authorization).toBeUndefined();
+      expect(await AsyncStorage.getItem(TOKEN_KEY)).toBeNull();
+      expect(await AsyncStorage.getItem(USER_KEY)).toBeNull();
+    });
+
+    it('resposta de uma sessão anterior do mesmo usuário não sobrescreve a atual', async () => {
+      const { result } = await renderWithSession();
+      const change = result.current.startPasswordChange();
+
+      await act(async () => {
+        await result.current.signOut();
+      });
+      await signInAs(result, 'outro');
+      await act(async () => {
+        await change.save({ ...updated, token: 'novo' });
+        change.finish();
+      });
+
+      expect(result.current.user).toEqual(user);
+      expect(await AsyncStorage.getItem(TOKEN_KEY)).toBe('outro');
+      expect(api.defaults.headers.common.Authorization).toBe('Bearer outro');
+    });
+
+    it('falha ao gravar mantém o token novo em memória; o antigo leva ao login ao reabrir', async () => {
+      const { result, unmount } = await renderWithSession();
+      jest
+        .spyOn(AsyncStorage, 'multiSet')
+        .mockRejectedValueOnce(new Error('storage'));
+
+      await act(async () => {
+        const change = result.current.startPasswordChange();
+        await expect(
+          change.save({ ...updated, token: 'novo' }),
+        ).rejects.toThrow('storage');
+        change.finish();
+      });
+
+      expect(result.current.user).toEqual(updated);
+      expect(api.defaults.headers.common.Authorization).toBe('Bearer novo');
+      expect(await AsyncStorage.getItem(TOKEN_KEY)).toBe('tok');
+      expect(await AsyncStorage.getItem(USER_KEY)).toBe(JSON.stringify(user));
+
+      await unmount();
+      const reopened = await renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => expect(reopened.result.current.user).toEqual(user));
+      await fail401();
+
+      await expectExpired(reopened.result);
+    });
+  });
+
   describe('401', () => {
     const originalAdapter = api.defaults.adapter;
     let alert: jest.SpyInstance;

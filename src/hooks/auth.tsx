@@ -35,11 +35,22 @@ interface AuthState {
   user: User;
 }
 
+// PUT /profile devolve `token` só quando a senha foi trocada.
+export type UpdatedUser = User & { token?: string };
+
+interface PasswordChange {
+  // Como updateUser, mas ignora a resposta se a sessão já não for a mesma.
+  save(data: UpdatedUser): Promise<void>;
+  // Sempre chamar ao fim da troca, com sucesso ou erro.
+  finish(): void;
+}
+
 interface AuthContextData {
   user: User | undefined;
   signIn(credentials: SignInCredentials): Promise<void>;
   signOut(): Promise<void>;
-  updateUser(user: User): Promise<void>;
+  updateUser(data: UpdatedUser): Promise<void>;
+  startPasswordChange(): PasswordChange;
   loading: boolean;
 }
 
@@ -68,6 +79,10 @@ const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   const sessionRef = useRef<AuthState | undefined>(undefined);
   // Gravações em fila: uma escrita antiga nunca termina depois de uma mais nova.
   const storageQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  // Trocas de senha em andamento e o token que levou 401 durante elas.
+  const passwordChangesRef = useRef(0);
+  const deferredTokenRef = useRef<string | undefined>(undefined);
 
   const applySession = useCallback((session: AuthState | undefined) => {
     sessionRef.current = session;
@@ -99,6 +114,11 @@ const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
     }
   }, [applySession, enqueueStorage]);
 
+  const expireSession = useCallback(() => {
+    signOut().catch(() => undefined);
+    Alert.alert('Sessão expirada', 'Faça login novamente.');
+  }, [signOut]);
+
   // Registrado na montagem, antes de a sessão salva ser carregada.
   useEffect(() => {
     const interceptorId = api.interceptors.response.use(
@@ -116,8 +136,13 @@ const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
           !isSignInRequest(config) &&
           config.headers.get('Authorization') === `Bearer ${session.token}`
         ) {
-          signOut().catch(() => undefined);
-          Alert.alert('Sessão expirada', 'Faça login novamente.');
+          // Trocar a senha invalida o token antigo antes de a resposta trazer
+          // o novo: a decisão fica para o fim da troca.
+          if (passwordChangesRef.current > 0) {
+            deferredTokenRef.current = session.token;
+          } else {
+            expireSession();
+          }
         }
 
         return Promise.reject(error);
@@ -125,7 +150,7 @@ const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
     );
 
     return () => api.interceptors.response.eject(interceptorId);
-  }, [signOut]);
+  }, [expireSession]);
 
   useEffect(() => {
     async function loadStorageData(): Promise<void> {
@@ -174,7 +199,7 @@ const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
   );
 
   const updateUser = useCallback(
-    async (user: User) => {
+    async ({ token: newToken, ...user }: UpdatedUser) => {
       const session = sessionRef.current;
 
       // Sem sessão, ou resposta atrasada do usuário de uma sessão anterior.
@@ -182,20 +207,66 @@ const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
         return;
       }
 
-      applySession({ token: session.token, user });
+      const token = newToken || session.token;
+
+      applySession({ token, user });
 
       await enqueueStorage(async () => {
-        if (sessionRef.current?.token === session.token) {
+        if (sessionRef.current?.token !== token) {
+          return;
+        }
+
+        if (token === session.token) {
           await AsyncStorage.setItem(USER_KEY, JSON.stringify(user));
+        } else {
+          await AsyncStorage.multiSet([
+            [TOKEN_KEY, token],
+            [USER_KEY, JSON.stringify(user)],
+          ]);
         }
       });
     },
     [applySession, enqueueStorage],
   );
 
+  const startPasswordChange = useCallback((): PasswordChange => {
+    const startToken = sessionRef.current?.token;
+    passwordChangesRef.current += 1;
+
+    return {
+      save: async data => {
+        if (sessionRef.current?.token === startToken) {
+          await updateUser(data);
+        }
+      },
+      finish: () => {
+        passwordChangesRef.current -= 1;
+
+        if (passwordChangesRef.current > 0) {
+          return;
+        }
+
+        const deferred = deferredTokenRef.current;
+        deferredTokenRef.current = undefined;
+
+        // Token trocado (ou sessão encerrada): aquele 401 já não vale.
+        if (deferred && sessionRef.current?.token === deferred) {
+          expireSession();
+        }
+      },
+    };
+  }, [updateUser, expireSession]);
+
   const value = useMemo(
-    () => ({ user: data?.user, signIn, signOut, updateUser, loading }),
-    [data, signIn, signOut, updateUser, loading],
+    () => ({
+      user: data?.user,
+      signIn,
+      signOut,
+      updateUser,
+      startPasswordChange,
+      loading,
+    }),
+    [data, signIn, signOut, updateUser, startPasswordChange, loading],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
