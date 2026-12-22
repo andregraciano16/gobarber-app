@@ -125,8 +125,10 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
           setProvidersState({ key: providersKey, data: response.data });
         }
       })
-      .catch(error => {
-        if (!cancelled && !isUnauthorized(error)) {
+      .catch(() => {
+        // Também no 401: a sessão pode continuar (troca de senha em andamento)
+        // e a tela precisa oferecer nova tentativa.
+        if (!cancelled) {
           setProvidersState({ key: providersKey, error: true });
         }
       });
@@ -157,8 +159,10 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
             : current,
         );
       })
-      .catch(error => {
-        if (!cancelled && !isUnauthorized(error)) {
+      .catch(() => {
+        // Também no 401: a sessão pode continuar (troca de senha em andamento)
+        // e a tela precisa oferecer nova tentativa.
+        if (!cancelled) {
           setMonthState({ key: monthKey, error: true });
         }
       });
@@ -184,8 +188,10 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
           setDayState({ key: dayKey, data: response.data });
         }
       })
-      .catch(error => {
-        if (!cancelled && !isUnauthorized(error)) {
+      .catch(() => {
+        // Também no 401: a sessão pode continuar (troca de senha em andamento)
+        // e a tela precisa oferecer nova tentativa.
+        if (!cancelled) {
           setDayState({ key: dayKey, error: true });
         }
       });

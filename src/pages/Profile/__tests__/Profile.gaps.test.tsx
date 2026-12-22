@@ -65,6 +65,10 @@ jest.mock('../../../hooks/auth', () => ({
     user: mockSession.user,
     updateUser: mockUpdateUser,
     signOut: mockSignOut,
+    startPasswordChange: () => ({
+      save: mockUpdateUser,
+      finish: jest.fn(),
+    }),
   }),
 }));
 

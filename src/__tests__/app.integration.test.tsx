@@ -312,6 +312,124 @@ describe('integração: AuthProvider + rotas reais', () => {
     expect(await AsyncStorage.getItem(TOKEN_KEY)).toBeNull();
   });
 
+  it.each([
+    ['com token novo', 'novo'],
+    ['sem token (API atual)', undefined],
+  ])('troca de senha %s mantém conectado', async (_, token) => {
+    await seedSession();
+    const user = userEvent.setup();
+    await renderApp();
+    await screen.findByText('Ana');
+    await user.press(screen.getByRole('button', { name: 'Abrir perfil' }));
+    await screen.findByText('Meu perfil');
+    jest.spyOn(api, 'put').mockRestore();
+    get.mockRestore();
+    api.defaults.adapter = async config => {
+      if (config.method === 'put') {
+        // Com a API nova, o token antigo já não vale antes de a resposta chegar.
+        if (token) {
+          await api.get('/providers').catch(() => undefined);
+        }
+
+        return {
+          data: { ...sessionUser, token },
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      }
+      if (config.headers.get('Authorization') !== `Bearer ${token ?? 'tok'}`) {
+        throw unauthorized(config);
+      }
+
+      return {
+        data: [ana, bia],
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    await user.type(screen.getByPlaceholderText('Senha atual'), '123456');
+    await user.type(screen.getByPlaceholderText('Nova senha'), 'abcdef');
+    await user.type(screen.getByPlaceholderText('Confirmar senha'), 'abcdef');
+    await user.press(screen.getByRole('button', { name: 'Confirmar mudanças' }));
+
+    expect(await screen.findByText('Ana')).toBeOnTheScreen();
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(alert).toHaveBeenCalledWith('Perfil atualizado com sucesso!');
+    expect(await AsyncStorage.getItem(TOKEN_KEY)).toBe(token ?? 'tok');
+    expect(await AsyncStorage.getItem(USER_KEY)).toBe(
+      JSON.stringify(sessionUser),
+    );
+    expect(api.defaults.headers.common.Authorization).toBe(
+      `Bearer ${token ?? 'tok'}`,
+    );
+  });
+
+  it('401 durante a troca de senha, fora do Profile: tentar novamente funciona', async () => {
+    await seedSession();
+    const user = userEvent.setup();
+    await renderApp();
+    await screen.findByText('Ana');
+    await user.press(screen.getByRole('button', { name: 'Abrir perfil' }));
+    await screen.findByText('Meu perfil');
+    jest.spyOn(api, 'put').mockRestore();
+    get.mockRestore();
+    let answerPut!: () => void;
+    api.defaults.adapter = config => {
+      const ok = (data: unknown) => ({
+        data,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      });
+
+      if (config.method === 'put') {
+        return new Promise(resolve => {
+          answerPut = () => resolve(ok({ ...sessionUser, token: 'novo' }));
+        });
+      }
+      // O servidor já trocou a senha: só o token novo vale.
+      if (config.headers.get('Authorization') !== 'Bearer novo') {
+        return Promise.reject(unauthorized(config));
+      }
+
+      return Promise.resolve(
+        ok(config.url === '/providers' ? [ana, bia] : monthDays()),
+      );
+    };
+
+    await user.type(screen.getByPlaceholderText('Senha atual'), '123456');
+    await user.type(screen.getByPlaceholderText('Nova senha'), 'abcdef');
+    await user.type(screen.getByPlaceholderText('Confirmar senha'), 'abcdef');
+    await user.press(screen.getByRole('button', { name: 'Confirmar mudanças' }));
+    await user.press(screen.getByRole('button', { name: 'Voltar' }));
+    await user.press(await screen.findByText('Ana'));
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('button', { name: 'Tentar novamente' }),
+      ).toHaveLength(2),
+    );
+
+    await act(async () => answerPut());
+    for (const button of screen.getAllByRole('button', {
+      name: 'Tentar novamente',
+    })) {
+      await user.press(button);
+    }
+
+    expect(
+      await screen.findByRole('button', { name: 'Bia' }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('Tentar novamente')).toBeNull();
+    expect(alert).not.toHaveBeenCalledWith('Sessão expirada', expect.anything());
+    expect(await AsyncStorage.getItem(TOKEN_KEY)).toBe('novo');
+  });
+
   it('429 durante o PUT do perfil: avisa e mantém a sessão', async () => {
     await seedSession();
     const user = userEvent.setup();

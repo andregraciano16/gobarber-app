@@ -24,7 +24,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Avatar from '../../components/Avatar';
 import Button from '../../components/Button';
 import Input from '../../components/Input';
-import { useAuth, type User } from '../../hooks/auth';
+import { useAuth, type UpdatedUser, type User } from '../../hooks/auth';
 import api, {
   isUnauthorized,
   tooManyAttemptsMessage,
@@ -77,7 +77,7 @@ function apiMessage(error: unknown): string | undefined {
 type Busy = 'saving' | 'uploading' | null;
 
 const Profile: React.FC<AppScreenProps<'Profile'>> = ({ navigation }) => {
-  const { user, updateUser, signOut } = useAuth();
+  const { user, updateUser, startPasswordChange, signOut } = useAuth();
   const { top, bottom } = useSafeAreaInsets();
   // Sessão atual, lida após o await do PUT (a sessão pode ter acabado nele).
   const userRef = useRef(user);
@@ -171,9 +171,9 @@ const Profile: React.FC<AppScreenProps<'Profile'>> = ({ navigation }) => {
   }, [getValues, resetField]);
 
   const storeUser = useCallback(
-    async (updated: User): Promise<boolean> => {
+    async (updated: UpdatedUser, save = updateUser): Promise<boolean> => {
       try {
-        await updateUser(updated);
+        await save(updated);
 
         return true;
       } catch {
@@ -196,6 +196,7 @@ const Profile: React.FC<AppScreenProps<'Profile'>> = ({ navigation }) => {
       busyRef.current = true;
       saveStartedRef.current = true;
       setBusy('saving');
+      const passwordChange = data.password ? startPasswordChange() : undefined;
 
       try {
         const payload: Record<string, string> = {
@@ -215,7 +216,7 @@ const Profile: React.FC<AppScreenProps<'Profile'>> = ({ navigation }) => {
         let response;
 
         try {
-          response = await api.put<User>('/profile', payload);
+          response = await api.put<UpdatedUser>('/profile', payload);
         } catch (error) {
           if (isUnauthorized(error)) {
             return;
@@ -248,7 +249,7 @@ const Profile: React.FC<AppScreenProps<'Profile'>> = ({ navigation }) => {
           return;
         }
 
-        const stored = await storeUser(response.data);
+        const stored = await storeUser(response.data, passwordChange?.save);
 
         if (stored && userRef.current) {
           Alert.alert('Perfil atualizado com sucesso!');
@@ -258,11 +259,12 @@ const Profile: React.FC<AppScreenProps<'Profile'>> = ({ navigation }) => {
           navigation.goBack();
         }
       } finally {
+        passwordChange?.finish();
         busyRef.current = false;
         setBusy(null);
       }
     },
-    [navigation, storeUser],
+    [navigation, startPasswordChange, storeUser],
   );
 
   const uploadAvatar = useCallback(

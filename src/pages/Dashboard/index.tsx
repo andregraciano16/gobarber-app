@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Avatar from '../../components/Avatar';
 import Button from '../../components/Button';
 import { useAuth } from '../../hooks/auth';
-import api, { isUnauthorized } from '../../services/api';
+import api from '../../services/api';
 import type { AppScreenProps } from '../../routes/types';
 import type { Provider } from '../../types/provider';
 import {
@@ -47,8 +47,9 @@ const Dashboard: React.FC<AppScreenProps<'Dashboard'>> = ({ navigation }) => {
       if (request === lastRequestRef.current) {
         setProviders(response.data);
       }
-    } catch (error) {
-      if (request !== lastRequestRef.current || isUnauthorized(error)) {
+    } catch {
+      // Também no 401: a sessão pode continuar (troca de senha em andamento).
+      if (request !== lastRequestRef.current) {
         return;
       }
 

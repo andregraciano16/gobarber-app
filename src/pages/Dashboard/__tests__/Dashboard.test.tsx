@@ -132,6 +132,24 @@ describe('Dashboard', () => {
     expect(get).toHaveBeenCalledTimes(2);
   });
 
+  it('401 com a sessão mantida oferece nova tentativa', async () => {
+    const user = userEvent.setup();
+    get.mockRejectedValueOnce(
+      Object.assign(new Error('Unauthorized'), {
+        isAxiosError: true,
+        response: { status: 401 },
+      }),
+    );
+    await renderDashboard();
+
+    await user.press(
+      await screen.findByRole('button', { name: 'Tentar novamente' }),
+    );
+
+    expect(await screen.findByText('Ana')).toBeOnTheScreen();
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
   it('mostra a mensagem de lista vazia', async () => {
     get.mockResolvedValue({ data: [] });
     await renderDashboard();

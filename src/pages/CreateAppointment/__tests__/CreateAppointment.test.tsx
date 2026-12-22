@@ -478,6 +478,38 @@ describe('CreateAppointment', () => {
     expect(await screen.findByText('Ana')).toBeOnTheScreen();
   });
 
+  it.each(['/providers', '/month-availability', '/day-availability'])(
+    '401 em %s com a sessão mantida oferece nova tentativa',
+    async failing => {
+      const original = get.getMockImplementation()!;
+      let failed = false;
+      get.mockImplementation(async (url: string, config?: unknown) => {
+        if (!failed && url.endsWith(failing)) {
+          failed = true;
+          throw httpError(401);
+        }
+        return original(url, config);
+      });
+      const user = userEvent.setup();
+      await renderScreen();
+      if (failing === '/day-availability') {
+        await user.press(
+          await screen.findByRole('button', { name: '21 de dezembro' }),
+        );
+      }
+
+      await user.press(
+        await screen.findByRole('button', { name: 'Tentar novamente' }),
+      );
+
+      expect(screen.queryByText('Tentar novamente')).toBeNull();
+      expect(
+        get.mock.calls.filter(([url]) => url.endsWith(failing)),
+      ).toHaveLength(2);
+      expect(alert).not.toHaveBeenCalled();
+    },
+  );
+
   it('400 de horário reservado: avisa, limpa a hora e recarrega o dia', async () => {
     post.mockRejectedValue(
       httpError(400, 'This appointment is already booked'),
