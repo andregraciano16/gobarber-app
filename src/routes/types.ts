@@ -8,7 +8,9 @@ export type AuthStackParamList = {
 export type AppStackParamList = {
   Dashboard: undefined;
   CreateAppointment: { providerId: string };
-  AppointmentCreated: { date: number }; // epoch em ms
+  // epoch em ms do dia e hora escolhidos, lidos como relógio local: exibe a
+  // hora da barbearia e não é o instante real do agendamento.
+  AppointmentCreated: { date: number };
   Profile: undefined;
 };
 

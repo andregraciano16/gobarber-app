@@ -48,6 +48,16 @@ const GENERIC_ERROR = 'Não foi possível criar o agendamento. Tente novamente.'
 const NETWORK_ERROR =
   'Não foi possível confirmar o agendamento por falha de conexão. Ele pode ter sido criado: confira os horários antes de tentar de novo.';
 
+/** Instante enviado pela API; NaN se faltar ou for inválido. */
+function slotInstant(
+  hours: HourAvailability[] | undefined,
+  hour: number,
+): number {
+  return new Date(
+    hours?.find(item => item.hour === hour)?.date ?? '',
+  ).getTime();
+}
+
 function bookingErrorMessage(error: unknown): string {
   if (isAxiosError(error) && error.response?.status === 400) {
     const message = (error.response.data as { message?: unknown } | undefined)
@@ -251,21 +261,23 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
     submittingRef.current = true;
     setSubmitting(true);
 
-    const date = new Date(year, month - 1, selectedDay, selectedHour);
+    // Dia e hora escolhidos, como relógio da barbearia: serve para exibir
+    // sem conversão de fuso. O instante a enviar vem da API.
+    const chosen = new Date(year, month - 1, selectedDay, selectedHour);
+    const instant = slotInstant(dayData, selectedHour);
+    // Reserva para API sem `date`: o cálculo no fuso do aparelho.
+    const date = Number.isNaN(instant) ? chosen : new Date(instant);
 
     try {
-      const response = await api.post<{ date?: string }>('/appointments', {
+      await api.post('/appointments', {
         providerId,
         date: date.toISOString(),
       });
 
-      const returned = new Date(response.data?.date ?? '').getTime();
-      const dateMs = Number.isNaN(returned) ? date.getTime() : returned;
-
       // Se a pessoa saiu da tela durante o envio, o reset a arrancaria da tela
       // atual: só avisa.
       if (!navigation.isFocused()) {
-        Alert.alert('Agendamento concluído', formatFullDate(new Date(dateMs)));
+        Alert.alert('Agendamento concluído', formatFullDate(chosen));
 
         return;
       }
@@ -275,7 +287,7 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
         index: 1,
         routes: [
           { name: 'Dashboard' },
-          { name: 'AppointmentCreated', params: { date: dateMs } },
+          { name: 'AppointmentCreated', params: { date: chosen.getTime() } },
         ],
       });
     } catch (error) {
@@ -288,14 +300,20 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
       submittingRef.current = false;
       setSubmitting(false);
     }
-  }, [navigation, providerId, selectedDay, selectedHour, year, month]);
+  }, [navigation, providerId, selectedDay, selectedHour, year, month, dayData]);
 
   const today = new Date();
   const isToday =
     year === today.getFullYear() &&
     month === today.getMonth() + 1 &&
     selectedDay === today.getDate();
-  const isPastHour = (hour: number) => isToday && hour <= today.getHours();
+  const isPastHour = (hour: number) => {
+    const instant = slotInstant(dayData, hour);
+
+    return Number.isNaN(instant)
+      ? isToday && hour <= today.getHours()
+      : instant <= today.getTime();
+  };
 
   const renderProviders = () => {
     if (providersError) {

@@ -17,6 +17,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import CreateAppointment from '..';
 import api from '../../../services/api';
 import type { AppScreenProps, AppStackParamList } from '../../../routes/types';
+import { formatFullDate } from '../../../utils/date';
 
 jest.mock('../../../hooks/auth', () => ({
   useAuth: () => ({
@@ -266,9 +267,15 @@ describe('CreateAppointment', () => {
     ).toBe(new Date(2026, 11, 21, 10).getTime());
   });
 
-  it('usa a data devolvida pela API quando válida', async () => {
-    const returned = new Date(2026, 11, 21, 10, 30).toISOString();
-    post.mockResolvedValue({ data: { date: returned } });
+  // Instante de cada hora na barbearia, propositalmente 3h depois do cálculo
+  // local do aparelho (vale em qualquer TZ).
+  const shopHours = (dayOfMonth: number) =>
+    allHours([8, 10, 14]).map(item => ({
+      ...item,
+      date: new Date(2026, 11, dayOfMonth, item.hour + 3).toISOString(),
+    }));
+
+  async function bookAtTen() {
     const user = userEvent.setup();
     const navigation = await renderScreen();
     await user.press(
@@ -277,11 +284,75 @@ describe('CreateAppointment', () => {
     await screen.findByText('Manhã');
     await user.press(hour('10:00'));
     await user.press(screen.getByRole('button', { name: 'Agendar' }));
-
     await screen.findByText(/^Criado /);
+
+    return (navigation.getRootState()!.routes[1].params as { date: number })
+      .date;
+  }
+
+  it('envia o date da API e confirma a hora da barbearia', async () => {
+    const instant = new Date(2026, 11, 21, 13).toISOString();
+    dayHandler = async () => ({ data: shopHours(21) });
+    post.mockResolvedValue({ data: { date: instant } });
+
+    const shown = await bookAtTen();
+
+    expect(post).toHaveBeenCalledWith('/appointments', {
+      providerId: 'p1',
+      date: instant,
+    });
+    expect(formatFullDate(new Date(shown))).toBe(
+      'Segunda, dia 21 de dezembro de 2026 às 10:00h',
+    );
+  });
+
+  it('não usa a data devolvida pelo POST na confirmação', async () => {
+    post.mockResolvedValue({
+      data: { date: new Date(2026, 11, 21, 11).toISOString() },
+    });
+
+    expect(await bookAtTen()).toBe(new Date(2026, 11, 21, 10).getTime());
+  });
+
+  it('com date inválido na API, envia o cálculo local', async () => {
+    dayHandler = async () => ({
+      data: allHours([10]).map(item => ({ ...item, date: 'lixo' })),
+    });
+
+    await bookAtTen();
+
+    expect(post).toHaveBeenCalledWith('/appointments', {
+      providerId: 'p1',
+      date: new Date(2026, 11, 21, 10).toISOString(),
+    });
+  });
+
+  it('bloqueia hora passada pelo instante da API, não pela hora local', async () => {
+    // Aparelho às 09:00 de 18/12: 08:00 da barbearia ainda é futuro e 14:00
+    // já passou.
+    const at = (offsetHours: number) =>
+      new Date(NOW.getTime() + offsetHours * 3600000).toISOString();
+    dayHandler = async () => ({
+      data: [
+        { hour: 8, available: true, date: at(1) },
+        { hour: 14, available: true, date: at(-1) },
+        { hour: 15, available: true, date: at(0) },
+      ],
+    });
+    const user = userEvent.setup();
+    await renderScreen();
+    await user.press(
+      await screen.findByRole('button', { name: '18 de dezembro' }),
+    );
+    await screen.findByText('Manhã');
+
+    expect(hour('08:00')).toBeEnabled();
     expect(
-      (navigation.getRootState()!.routes[1].params as { date: number }).date,
-    ).toBe(new Date(returned).getTime());
+      screen.getByRole('button', { name: '14:00', disabled: true }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: '15:00', disabled: true }),
+    ).toBeOnTheScreen();
   });
 
   it('toque duplo gera um único POST', async () => {

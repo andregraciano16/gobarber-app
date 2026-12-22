@@ -6,6 +6,8 @@ import { HourButton, HoursWrap, HourText, SubTitle } from './styles';
 export interface HourAvailability {
   hour: number;
   available: boolean;
+  /** Instante ISO (UTC) desta hora na barbearia; ausente em API antiga. */
+  date?: string;
 }
 
 interface HoursProps {
