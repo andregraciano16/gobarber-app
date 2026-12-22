@@ -23,4 +23,30 @@ export function isUnauthorized(error: unknown): boolean {
   return isAxiosError(error) && error.response?.status === 401;
 }
 
+/**
+ * Texto do aviso quando a API bloqueia por excesso de tentativas (429);
+ * `undefined` para qualquer outro erro.
+ */
+export function tooManyAttemptsMessage(error: unknown): string | undefined {
+  if (!isAxiosError(error) || error.response?.status !== 429) {
+    return undefined;
+  }
+
+  const retryAfter = (
+    error.response.data as { retryAfter?: unknown } | undefined
+  )?.retryAfter;
+
+  if (
+    typeof retryAfter !== 'number' ||
+    !Number.isFinite(retryAfter) ||
+    retryAfter <= 0
+  ) {
+    return 'Tente novamente mais tarde.';
+  }
+
+  const minutes = Math.min(Math.ceil(retryAfter / 60), 60);
+
+  return `Tente novamente em ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}.`;
+}
+
 export default api;

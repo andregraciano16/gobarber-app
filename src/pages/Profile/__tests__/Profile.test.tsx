@@ -256,6 +256,40 @@ describe('Profile', () => {
     );
   });
 
+  it.each([
+    [60, 'Tente novamente em 1 minuto.'],
+    [900, 'Tente novamente em 15 minutos.'],
+    [undefined, 'Tente novamente mais tarde.'],
+  ])('429 com retryAfter %p avisa e mantém o formulário', async (retryAfter, message) => {
+    put.mockRejectedValue(
+      Object.assign(new Error('fail'), {
+        isAxiosError: true,
+        response: { status: 429, data: { retryAfter } },
+      }),
+    );
+    const user = userEvent.setup();
+    await renderProfile();
+
+    await user.type(screen.getByPlaceholderText('Senha atual'), '123456');
+    await user.type(screen.getByPlaceholderText('Nova senha'), 'abcdef');
+    await user.type(screen.getByPlaceholderText('Confirmar senha'), 'abcdef');
+    await user.press(
+      screen.getByRole('button', { name: 'Confirmar mudanças' }),
+    );
+
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith('Muitas tentativas', message),
+    );
+    expect(Alert.alert).toHaveBeenCalledTimes(1);
+    expect(screen.getByPlaceholderText('Senha atual').props.value).toBe(
+      '123456',
+    );
+    expect(screen.getByPlaceholderText('Nova senha').props.value).toBe('abcdef');
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+    expect(navigation.goBack).not.toHaveBeenCalled();
+  });
+
   describe('troca de e-mail', () => {
     const SAVE = { name: 'Confirmar mudanças' };
 

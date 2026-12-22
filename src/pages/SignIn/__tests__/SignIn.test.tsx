@@ -1,4 +1,5 @@
 import React from 'react';
+import { Alert } from 'react-native';
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -81,6 +82,75 @@ describe('SignIn', () => {
     expect(mockSignIn).toHaveBeenCalledWith({
       email: 'joao@gobarber.com',
       password: '123456',
+    });
+  });
+
+  describe('erros do login', () => {
+    function axiosError(response?: { status: number; data?: unknown }) {
+      return Object.assign(new Error('fail'), {
+        isAxiosError: true,
+        response,
+      });
+    }
+
+    async function submitWithError(error: Error) {
+      const alert = jest
+        .spyOn(Alert, 'alert')
+        .mockImplementation(() => undefined);
+      alert.mockClear();
+      mockSignIn.mockRejectedValue(error);
+      const user = userEvent.setup();
+      await renderSignIn();
+
+      await user.type(
+        screen.getByPlaceholderText('E-mail'),
+        'joao@gobarber.com',
+      );
+      await user.type(screen.getByPlaceholderText('Senha'), '123456');
+      await user.press(screen.getByRole('button', { name: 'Entrar' }));
+
+      expect(alert).toHaveBeenCalledTimes(1);
+
+      return alert;
+    }
+
+    it.each([
+      [30, 'Tente novamente em 1 minuto.'],
+      [61, 'Tente novamente em 2 minutos.'],
+      [undefined, 'Tente novamente mais tarde.'],
+    ])('429 com retryAfter %p', async (retryAfter, message) => {
+      const alert = await submitWithError(
+        axiosError({ status: 429, data: { retryAfter } }),
+      );
+
+      expect(alert).toHaveBeenCalledWith('Muitas tentativas', message);
+    });
+
+    it('401 mantém a mensagem de credenciais', async () => {
+      const alert = await submitWithError(axiosError({ status: 401 }));
+
+      expect(alert).toHaveBeenCalledWith(
+        'Erro na autenticação',
+        'Ocorreu um erro ao fazer login, cheque as credenciais',
+      );
+    });
+
+    it('sem resposta do servidor avisa falha de conexão', async () => {
+      const alert = await submitWithError(axiosError());
+
+      expect(alert).toHaveBeenCalledWith(
+        'Erro na autenticação',
+        'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.',
+      );
+    });
+
+    it('erro que não é do axios mantém a mensagem atual', async () => {
+      const alert = await submitWithError(new Error('storage'));
+
+      expect(alert).toHaveBeenCalledWith(
+        'Erro na autenticação',
+        'Ocorreu um erro ao fazer login, cheque as credenciais',
+      );
     });
   });
 
