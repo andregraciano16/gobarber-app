@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+# Um push novo cancela a execução anterior do mesmo PR; no master cada execução vai até o fim.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verificar:
+    name: Verificar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configurar o Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: yarn
+
+      - name: Instalar dependências
+        id: deps
+        run: yarn install --frozen-lockfile
+
+      # A condição dos passos seguintes faz todos rodarem mesmo que um anterior falhe.
+      - name: Checar tipos
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: yarn typecheck
+
+      - name: Lint
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: yarn lint
+
+      # Os testes de tela podem passar dos 5 s padrão numa máquina carregada.
+      - name: Testes
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: yarn test --ci --testTimeout=30000

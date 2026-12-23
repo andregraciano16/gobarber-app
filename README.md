@@ -46,6 +46,10 @@ npx expo start --android  # abre no emulador Android
 | `yarn lint`      | ESLint (`expo lint`)               |
 | `yarn typecheck` | Checagem de tipos (`tsc --noEmit`) |
 
+## Verificação automática (CI)
+
+A cada pull request (e a cada push no `master`), o GitHub Actions roda a checagem de tipos, o lint e os testes. O resultado vermelho avisa que algo falhou, mas não bloqueia o merge.
+
 ## Estrutura
 
 ```
