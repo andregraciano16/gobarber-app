@@ -2,6 +2,7 @@ import React from 'react';
 import { Alert, type AlertButton } from 'react-native';
 import {
   act,
+  fireEvent,
   render,
   screen,
   userEvent,
@@ -817,6 +818,32 @@ describe('Profile', () => {
     );
     expect(picker.launchCameraAsync).not.toHaveBeenCalled();
     expect(patch).not.toHaveBeenCalled();
+  });
+
+  async function submitWithName(name: string) {
+    const user = userEvent.setup();
+    await renderProfile();
+
+    await fireEvent.changeText(screen.getByPlaceholderText('Nome'), name);
+    await user.press(
+      screen.getByRole('button', { name: 'Confirmar mudanças' }),
+    );
+  }
+
+  it('nome com 100 caracteres é enviado', async () => {
+    await submitWithName('a'.repeat(100));
+
+    expect(put).toHaveBeenCalledWith('/profile', {
+      name: 'a'.repeat(100),
+      email: 'joao@gobarber.com',
+    });
+  });
+
+  it('nome com 101 caracteres mostra a mensagem e não envia', async () => {
+    await submitWithName('a'.repeat(101));
+
+    expect(screen.getByText('No máximo 100 caracteres')).toBeOnTheScreen();
+    expect(put).not.toHaveBeenCalled();
   });
 
   it('só sai depois de confirmar', async () => {
