@@ -1,7 +1,11 @@
 import { z } from 'zod';
 
 export const signUpSchema = z.object({
-  name: z.string().trim().min(1, 'Nome obrigatório'),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Nome obrigatório')
+    .max(100, 'No máximo 100 caracteres'),
   email: z
     .string()
     .trim()
