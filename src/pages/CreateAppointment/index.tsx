@@ -36,6 +36,8 @@ interface LoadState<T> {
 const BOOKING_ERRORS: Record<string, string> = {
   'This appointment is already booked':
     'Este horário acabou de ser reservado. Escolha outro.',
+  'You already have an appointment at this time':
+    'Você já tem um agendamento neste horário. Escolha outro.',
   "You can't create appointment with yourself":
     'Você não pode agendar consigo mesmo.',
   'Provider not found': 'Cabeleireiro não encontrado.',

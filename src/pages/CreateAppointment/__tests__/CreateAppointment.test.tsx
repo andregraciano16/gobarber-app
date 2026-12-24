@@ -613,6 +613,34 @@ describe('CreateAppointment', () => {
     expect(navigation.getCurrentRoute()?.name).toBe('CreateAppointment');
   });
 
+  it('400 de agendamento repetido do cliente: avisa e limpa a hora, mantendo prestador e dia', async () => {
+    post.mockRejectedValue(
+      httpError(400, 'You already have an appointment at this time'),
+    );
+    const user = userEvent.setup();
+    await renderScreen();
+    await user.press(
+      await screen.findByRole('button', { name: '21 de dezembro' }),
+    );
+    await screen.findByText('Manhã');
+    await user.press(hour('10:00'));
+    await user.press(screen.getByRole('button', { name: 'Agendar' }));
+
+    expect(alert).toHaveBeenCalledWith(
+      'Erro no agendamento',
+      'Você já tem um agendamento neste horário. Escolha outro.',
+    );
+    expect(
+      await screen.findByRole('button', { name: '10:00', selected: false }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: 'Ana', selected: true }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: '21 de dezembro', selected: true }),
+    ).toBeOnTheScreen();
+  });
+
   it.each([
     [
       "You can't create appointment with yourself",
