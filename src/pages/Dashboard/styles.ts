@@ -42,6 +42,19 @@ export const ProvidersList = styled(
   flex: 1;
 `;
 
+export const CanceledNotice = styled.TouchableOpacity`
+  border: 1px solid #c53030;
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 32px;
+`;
+
+export const CanceledNoticeText = styled.Text`
+  color: #f4ede8;
+  font-family: 'RobotoSlab-Regular';
+  text-align: center;
+`;
+
 export const ProvidersListTitle = styled.Text`
   color: #f4ede8;
   font-size: 24px;

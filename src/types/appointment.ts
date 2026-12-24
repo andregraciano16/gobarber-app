@@ -9,5 +9,7 @@ export interface Appointment {
   /** 'HH:mm' no fuso da barbearia. */
   time: string;
   cancelable: boolean;
+  /** Ausente na API antiga, o que equivale a ativo. */
+  canceled_by_provider?: boolean;
   provider: Provider | null;
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, type AlertButton, Text } from 'react-native';
+import { Alert, type AlertButton, AppState, Text } from 'react-native';
 import {
   createNavigationContainerRef,
   NavigationContainer,
@@ -132,7 +132,9 @@ describe('MyAppointments', () => {
 
     await act(async () => request.resolve({ data: [first, second] }));
 
-    expect(get).toHaveBeenCalledWith('/appointments');
+    expect(get).toHaveBeenCalledWith('/appointments', {
+      params: { include_canceled: true },
+    });
     expect(screen.queryByLabelText('Carregando agendamentos')).toBeNull();
     expect(
       screen.getAllByText(/^(Ana|Bia)$/).map(node => node.props.children),
@@ -395,6 +397,93 @@ describe('MyAppointments', () => {
     expect(get).toHaveBeenCalledTimes(loads);
     // Falhou: o item segue na lista e pode ser tentado de novo.
     expect(screen.getByRole('button', { name: CANCEL_ANA })).toBeEnabled();
+  });
+
+  const LABEL = 'Cancelado pelo cabeleireiro';
+  const DEADLINE = 'Cancelamento permitido só até 2 h antes do horário.';
+  const byProvider = {
+    ...first,
+    cancelable: false,
+    canceled_by_provider: true,
+  };
+
+  it('cancelado pelo cabeleireiro: etiqueta, sem botão e sem prazo', async () => {
+    get.mockResolvedValue({
+      data: [byProvider, { ...second, canceled_by_provider: false }],
+    });
+    await renderScreen();
+
+    expect(await screen.findByText(LABEL)).toBeOnTheScreen();
+    expect(screen.getAllByText(LABEL)).toHaveLength(1);
+    expect(
+      screen.getByLabelText(
+        `${LABEL}: agendamento com Ana, 28 de dezembro às 10:00`,
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: CANCEL_ANA })).toBeNull();
+    expect(screen.queryByText(DEADLINE)).toBeNull();
+    expect(screen.getByRole('button', { name: CANCEL_BIA })).toBeEnabled();
+  });
+
+  it('cabeleireiro cancelou antes: mostra a etiqueta na mesma tela', async () => {
+    await renderScreen();
+    await screen.findByText('Ana');
+
+    get.mockResolvedValue({ data: [byProvider, second] });
+    await pressCancel();
+    await confirm();
+
+    expect(await screen.findByText(LABEL)).toBeOnTheScreen();
+    expect(screen.getByText('Ana')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: CANCEL_ANA })).toBeNull();
+    expect(alert).toHaveBeenLastCalledWith('Agendamento cancelado', WHEN);
+  });
+
+  it('cancelamento normal: oculto durante a recarga e depois dela', async () => {
+    await renderScreen();
+    await screen.findByText('Ana');
+
+    const reload = deferred();
+    get.mockReturnValue(reload.promise);
+    await pressCancel();
+    await confirm();
+
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('Ana')).toBeNull();
+
+    // Resposta ainda desatualizada.
+    await act(async () => reload.resolve({ data: [first, second] }));
+
+    expect(screen.queryByText('Ana')).toBeNull();
+    expect(screen.getByText('Bia')).toBeOnTheScreen();
+  });
+
+  it('recarrega ao voltar do segundo plano, só enquanto em foco', async () => {
+    const listeners = new Set<(state: string) => void>();
+    jest.spyOn(AppState, 'addEventListener').mockImplementation(((
+      _: string,
+      listener: (state: string) => void,
+    ) => {
+      listeners.add(listener);
+      return { remove: () => listeners.delete(listener) };
+    }) as never);
+    const change = (state: string) =>
+      act(async () => listeners.forEach(listener => listener(state)));
+    const navigation = await renderScreen();
+    await screen.findByText('Ana');
+
+    await change('inactive');
+    await change('active');
+    expect(get).toHaveBeenCalledTimes(1);
+
+    get.mockResolvedValue({ data: [byProvider] });
+    await change('background');
+    await change('active');
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(LABEL)).toBeOnTheScreen();
+
+    await act(async () => navigation.navigate('Profile'));
+    expect(listeners.size).toBe(0);
   });
 
   it('401 não mostra segundo aviso', async () => {

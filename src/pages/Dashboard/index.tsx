@@ -6,10 +6,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Avatar from '../../components/Avatar';
 import Button from '../../components/Button';
+import { useAppointments } from '../../hooks/appointments';
 import { useAuth } from '../../hooks/auth';
 import api from '../../services/api';
 import type { AppScreenProps } from '../../routes/types';
 import type { Provider } from '../../types/provider';
+import { toLocalDate } from '../../utils/date';
 import {
   Container,
   Header,
@@ -24,6 +26,8 @@ import {
   ProviderMeta,
   ProviderMetaText,
   Message,
+  CanceledNotice,
+  CanceledNoticeText,
 } from './styles';
 
 const Dashboard: React.FC<AppScreenProps<'Dashboard'>> = ({ navigation }) => {
@@ -34,6 +38,15 @@ const Dashboard: React.FC<AppScreenProps<'Dashboard'>> = ({ navigation }) => {
   const [providers, setProviders] = useState<Provider[] | undefined>(undefined);
   const [hasError, setHasError] = useState(false);
   const lastRequestRef = useRef(0);
+
+  // Cancelamento não se desfaz: numa falha, vale o último dado carregado,
+  // menos os dias que já passaram.
+  const { appointments } = useAppointments();
+  const today = toLocalDate(new Date());
+  const canceledCount =
+    appointments?.filter(
+      item => item.canceled_by_provider && item.local_date >= today,
+    ).length ?? 0;
 
   const loadProviders = useCallback(async () => {
     lastRequestRef.current += 1;
@@ -120,11 +133,23 @@ const Dashboard: React.FC<AppScreenProps<'Dashboard'>> = ({ navigation }) => {
         ListHeaderComponent={
           <>
             <Button
-              style={{ marginTop: 0, marginBottom: 32 }}
+              style={{ marginTop: 0, marginBottom: canceledCount ? 12 : 32 }}
               onPress={() => navigation.navigate('MyAppointments')}
             >
               Meus agendamentos
             </Button>
+            {canceledCount > 0 && (
+              <CanceledNotice
+                accessibilityRole="button"
+                onPress={() => navigation.navigate('MyAppointments')}
+              >
+                <CanceledNoticeText>
+                  {canceledCount === 1
+                    ? '1 horário cancelado pelo cabeleireiro'
+                    : `${canceledCount} horários cancelados por cabeleireiros`}
+                </CanceledNoticeText>
+              </CanceledNotice>
+            )}
             <ProvidersListTitle>Cabeleireiros</ProvidersListTitle>
           </>
         }

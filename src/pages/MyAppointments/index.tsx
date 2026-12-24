@@ -1,12 +1,12 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback } from 'react';
 import { ActivityIndicator, Alert } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
-import { useFocusEffect } from '@react-navigation/native';
 import { isAxiosError } from 'axios';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Avatar from '../../components/Avatar';
 import Button from '../../components/Button';
+import { useAppointments } from '../../hooks/appointments';
 import api, { isUnauthorized } from '../../services/api';
 import type { AppScreenProps } from '../../routes/types';
 import type { Appointment } from '../../types/appointment';
@@ -18,6 +18,7 @@ import {
 } from './cancellations';
 import {
   AppointmentsList,
+  CanceledLabel,
   Card,
   CardInfo,
   CardRow,
@@ -31,6 +32,7 @@ import {
   ProviderName,
 } from './styles';
 
+const CANCELED_BY_PROVIDER = 'Cancelado pelo cabeleireiro';
 const UNAVAILABLE_PROVIDER = 'Cabeleireiro indisponível';
 const DEADLINE_ERROR =
   'O cancelamento é permitido só até 2 h antes do horário.';
@@ -71,50 +73,17 @@ const MyAppointments: React.FC<AppScreenProps<'MyAppointments'>> = ({
 }) => {
   const { top, bottom } = useSafeAreaInsets();
 
-  // undefined = ainda não carregado.
-  const [appointments, setAppointments] = useState<Appointment[] | undefined>(
-    undefined,
-  );
-  const [hasError, setHasError] = useState(false);
-  const lastRequestRef = useRef(0);
+  const {
+    appointments,
+    hasError,
+    reload: loadAppointments,
+  } = useAppointments();
 
   const { sending, canceled } = useCancellations();
   // Filtra ao exibir: uma resposta antiga não traz de volta um item cancelado.
-  const visible = appointments?.filter(item => !canceled.has(item.id));
-
-  const loadAppointments = useCallback(async () => {
-    lastRequestRef.current += 1;
-    const request = lastRequestRef.current;
-
-    setHasError(false);
-
-    try {
-      const response = await api.get<Appointment[]>('/appointments');
-
-      if (request === lastRequestRef.current) {
-        setAppointments(response.data);
-      }
-    } catch {
-      // Também no 401: a sessão pode continuar (troca de senha em andamento).
-      if (request !== lastRequestRef.current) {
-        return;
-      }
-
-      // Uma lista já carregada continua na tela se a atualização falhar.
-      setAppointments(current => (current?.length ? current : undefined));
-      setHasError(true);
-    }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadAppointments();
-
-      return () => {
-        // Descarta respostas que chegarem depois de sair da tela.
-        lastRequestRef.current += 1;
-      };
-    }, [loadAppointments]),
+  // O cancelado pelo cabeleireiro fica: o PATCH dá 204 também nesse caso.
+  const visible = appointments?.filter(
+    item => item.canceled_by_provider || !canceled.has(item.id),
   );
 
   const cancelAppointment = useCallback(
@@ -131,6 +100,12 @@ const MyAppointments: React.FC<AppScreenProps<'MyAppointments'>> = ({
 
         succeeded = true;
         Alert.alert('Agendamento cancelado', formatShopDate(local_date, time));
+
+        // O 204 também vem se o cabeleireiro já tinha cancelado: só a
+        // recarga mostra isso. Enquanto não chega, o item fica oculto.
+        if (navigation.isFocused()) {
+          loadAppointments();
+        }
       } catch (error) {
         if (isUnauthorized(error)) {
           return;
@@ -196,9 +171,23 @@ const MyAppointments: React.FC<AppScreenProps<'MyAppointments'>> = ({
     const { id, local_date, time, cancelable, provider } = appointment;
     const name = provider?.name ?? UNAVAILABLE_PROVIDER;
     const canceling = sending.has(id);
+    const canceledByProvider = !!appointment.canceled_by_provider;
 
     return (
-      <Card>
+      // Cancelado não tem botão: o cartão é lido como um só elemento.
+      <Card
+        $canceled={canceledByProvider}
+        accessible={canceledByProvider}
+        accessibilityLabel={
+          canceledByProvider
+            ? `${CANCELED_BY_PROVIDER}: agendamento com ${name}, ${formatShopDayTime(local_date, time)}`
+            : undefined
+        }
+      >
+        {canceledByProvider && (
+          <CanceledLabel>{CANCELED_BY_PROVIDER}</CanceledLabel>
+        )}
+
         <CardRow>
           <Avatar uri={provider?.avatar_url} size={72} />
 
@@ -208,7 +197,7 @@ const MyAppointments: React.FC<AppScreenProps<'MyAppointments'>> = ({
           </CardInfo>
         </CardRow>
 
-        {cancelable ? (
+        {canceledByProvider ? null : cancelable ? (
           <Button
             accessibilityLabel={`Cancelar agendamento com ${name}, ${formatShopDayTime(local_date, time)}`}
             accessibilityState={{ busy: canceling, disabled: canceling }}
