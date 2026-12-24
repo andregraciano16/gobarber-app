@@ -37,11 +37,26 @@ export const AppointmentsList = styled(
   flex: 1;
 `;
 
-export const Card = styled.View`
-  background: #3e3b47;
+interface CardProps {
+  $canceled: boolean;
+}
+
+export const Card = styled.View<CardProps>`
+  background: ${props => (props.$canceled ? '#28262e' : '#3e3b47')};
+  border: 1px solid ${props => (props.$canceled ? '#c53030' : '#3e3b47')};
   border-radius: 10px;
   padding: 20px;
   margin-bottom: 16px;
+`;
+
+export const CanceledLabel = styled.Text`
+  align-self: flex-start;
+  background: #c53030;
+  border-radius: 4px;
+  padding: 4px 8px;
+  margin-bottom: 16px;
+  color: #f4ede8;
+  font-family: 'RobotoSlab-Medium';
 `;
 
 export const CardRow = styled.View`

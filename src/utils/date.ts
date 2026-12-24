@@ -90,6 +90,11 @@ export function formatFullDate(date: Date): string {
   return `${weekday}, dia ${date.getDate()} de ${MONTH_NAMES[date.getMonth()]} de ${date.getFullYear()} às ${time}h`;
 }
 
+/** Data do aparelho em 'yyyy-MM-dd'. */
+export function toLocalDate(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 // 'yyyy-MM-dd' e 'HH:mm' são o relógio da barbearia: o texto sai das partes,
 // sem passar pelo fuso do aparelho.
 const shopDateParts = (localDate: string) =>

@@ -33,6 +33,8 @@ Reinicie o `expo start` depois de alterar a variável.
 
 A tela "Meus agendamentos" (aberta pela tela inicial ou pela de agendamento concluído) lista os próximos horários e permite cancelar. Ela precisa da API nova (`GET /appointments` e `PATCH /appointments/:id/cancel`): publique o app **depois** da API.
 
+Um horário cancelado pelo cabeleireiro (na web) continua na lista até o fim do dia do agendamento, com a etiqueta "Cancelado pelo cabeleireiro" e sem o botão de cancelar. A tela inicial mostra quantos são, junto ao botão "Meus agendamentos"; tocar no aviso abre a lista. As duas telas atualizam a cada foco e quando o app volta do segundo plano. Não há notificação push. Isso usa `GET /appointments?include_canceled=true`; com uma API que ignore o parâmetro, nada muda.
+
 ## Rodando
 
 ```bash

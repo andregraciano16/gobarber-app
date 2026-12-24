@@ -539,6 +539,52 @@ describe('integração: AuthProvider + rotas reais', () => {
     expect(api.defaults.headers.common.Authorization).toBe('Bearer tok');
   });
 
+  it('o aviso de cancelamento não passa para a conta seguinte', async () => {
+    await seedSession();
+    let offline = false;
+    get.mockImplementation((async (url: string) => {
+      if (url === '/appointments') {
+        if (offline) {
+          throw new AxiosError('Network Error');
+        }
+
+        return {
+          data: [
+            { id: 'a1', local_date: '2026-12-28', canceled_by_provider: true },
+          ],
+        };
+      }
+
+      return { data: url === '/profile' ? sessionUser : [ana, bia] };
+    }) as never);
+    post.mockResolvedValue({
+      data: { token: 'outro', user: { ...sessionUser, id: '2' } },
+    });
+    const user = userEvent.setup();
+    await renderApp();
+    const notice = '1 horário cancelado pelo cabeleireiro';
+    expect(await screen.findByText(notice)).toBeOnTheScreen();
+
+    await user.press(screen.getByRole('button', { name: 'Abrir perfil' }));
+    await user.press(await screen.findByRole('button', { name: 'Sair' }));
+    const buttons = alert.mock.calls[alert.mock.calls.length - 1][2] as {
+      text: string;
+      onPress?: () => void;
+    }[];
+    await act(async () => buttons.find(b => b.text === 'Sair')?.onPress?.());
+
+    offline = true;
+    await user.type(
+      await screen.findByPlaceholderText('E-mail'),
+      'outro@gobarber.com',
+    );
+    await user.type(screen.getByPlaceholderText('Senha'), '123456');
+    await user.press(screen.getByRole('button', { name: 'Entrar' }));
+
+    expect(await screen.findByText('Ana')).toBeOnTheScreen();
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+
   it('18) Sair só limpa a sessão depois de confirmar', async () => {
     await seedSession();
     const user = userEvent.setup();
