@@ -126,6 +126,9 @@ describe('integração: AuthProvider + rotas reais', () => {
       if (url === '/providers') {
         return { data: [ana, bia] };
       }
+      if (url === '/appointments') {
+        return { data: [] };
+      }
       if (url.endsWith('/month-availability')) {
         return { data: monthDays() };
       }
@@ -237,6 +240,34 @@ describe('integração: AuthProvider + rotas reais', () => {
     expect(await screen.findByText('Ana')).toBeOnTheScreen();
     await waitFor(() => expect(providerCalls()).toBeGreaterThan(before));
     expect(routeNames(navigation)).toEqual(['Dashboard']);
+  });
+
+  it('"Ver meus agendamentos" no sucesso: voltar cai no Dashboard', async () => {
+    await seedSession();
+    const user = userEvent.setup();
+    const navigation = await renderApp();
+    await user.press(await screen.findByText('Ana'));
+    await user.press(
+      await screen.findByRole('button', { name: '21 de dezembro' }),
+    );
+    await user.press(await screen.findByRole('button', { name: '10:00' }));
+    await user.press(screen.getByRole('button', { name: 'Agendar' }));
+    await screen.findByText('Agendamento concluído');
+
+    await user.press(
+      screen.getByRole('button', { name: 'Ver meus agendamentos' }),
+    );
+
+    expect(
+      await screen.findByText('Você não tem agendamentos futuros.'),
+    ).toBeOnTheScreen();
+    expect(routeNames(navigation)).toEqual(['Dashboard', 'MyAppointments']);
+
+    await user.press(screen.getByRole('button', { name: 'Voltar' }));
+
+    expect(await screen.findByText('Ana')).toBeOnTheScreen();
+    expect(routeNames(navigation)).toEqual(['Dashboard']);
+    expect(navigation.canGoBack()).toBe(false);
   });
 
   it('1) avatar abre o Profile sem encerrar a sessão e Voltar retorna ao Dashboard', async () => {

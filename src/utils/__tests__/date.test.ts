@@ -5,6 +5,8 @@ import {
   formatFullDate,
   formatHour,
   formatMonthTitle,
+  formatShopDate,
+  formatShopDayTime,
   getDaysInMonth,
 } from '../date';
 
@@ -60,5 +62,31 @@ describe('date utils', () => {
     expect(formatFullDate(new Date(2027, 0, 3, 9, 5))).toBe(
       'Domingo, dia 3 de janeiro de 2027 às 09:05h',
     );
+  });
+
+  it('formata a data da barbearia a partir das partes', () => {
+    expect(formatShopDate('2026-12-28', '10:00')).toBe(
+      'Segunda, dia 28 de dezembro de 2026 às 10:00h',
+    );
+    expect(formatShopDate('2027-01-01', '08:30')).toBe(
+      'Sexta, dia 1 de janeiro de 2027 às 08:30h',
+    );
+    expect(formatShopDayTime('2026-12-28', '10:00')).toBe(
+      '28 de dezembro às 10:00',
+    );
+  });
+
+  it('não depende do fuso do aparelho', () => {
+    // Simula um aparelho em outro fuso: os valores locais saem errados.
+    const local = ['getDay', 'getDate', 'getMonth', 'getHours'] as const;
+    const spies = local.map(method =>
+      jest.spyOn(Date.prototype, method).mockReturnValue(3),
+    );
+
+    expect(formatShopDate('2026-12-28', '00:00')).toBe(
+      'Segunda, dia 28 de dezembro de 2026 às 00:00h',
+    );
+    spies.forEach(spy => expect(spy).not.toHaveBeenCalled());
+    spies.forEach(spy => spy.mockRestore());
   });
 });

@@ -13,6 +13,7 @@ export type AppStackParamList = {
   // hora da barbearia e não é o instante real do agendamento.
   AppointmentCreated: { date: number };
   Profile: undefined;
+  MyAppointments: undefined;
 };
 
 export type AuthScreenProps<T extends keyof AuthStackParamList> =

@@ -679,6 +679,32 @@ describe('CreateAppointment', () => {
     );
   });
 
+  it('429: avisa o tempo de espera e mantém a escolha', async () => {
+    const error = httpError(429, 'Too many attempts');
+    (error.response!.data as { retryAfter?: number }).retryAfter = 1800;
+    post.mockRejectedValue(error);
+    const user = userEvent.setup();
+    await renderScreen();
+    await user.press(
+      await screen.findByRole('button', { name: '21 de dezembro' }),
+    );
+    await screen.findByText('Manhã');
+    await user.press(hour('10:00'));
+    const loads = get.mock.calls.length;
+    await user.press(screen.getByRole('button', { name: 'Agendar' }));
+
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(alert).toHaveBeenCalledWith(
+      'Muitas tentativas',
+      'Tente novamente em 30 minutos.',
+    );
+    expect(get).toHaveBeenCalledTimes(loads);
+    expect(
+      screen.getByRole('button', { name: '10:00', selected: true }),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Agendar' })).toBeEnabled();
+  });
+
   it('401 não mostra aviso', async () => {
     post.mockRejectedValue(httpError(401, 'Invalid JWT token'));
     const user = userEvent.setup();
