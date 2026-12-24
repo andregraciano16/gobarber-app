@@ -89,3 +89,24 @@ export function formatFullDate(date: Date): string {
 
   return `${weekday}, dia ${date.getDate()} de ${MONTH_NAMES[date.getMonth()]} de ${date.getFullYear()} às ${time}h`;
 }
+
+// 'yyyy-MM-dd' e 'HH:mm' são o relógio da barbearia: o texto sai das partes,
+// sem passar pelo fuso do aparelho.
+const shopDateParts = (localDate: string) =>
+  localDate.split('-').map(Number) as [number, number, number];
+
+/** Como formatFullDate, para a data e a hora da barbearia. */
+export function formatShopDate(localDate: string, time: string): string {
+  const [year, month, day] = shopDateParts(localDate);
+  const weekday =
+    WEEKDAY_NAMES[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+
+  return `${weekday}, dia ${formatDayLabel(day, month)} de ${year} às ${time}h`;
+}
+
+/** "28 de dezembro às 10:00" */
+export function formatShopDayTime(localDate: string, time: string): string {
+  const [, month, day] = shopDateParts(localDate);
+
+  return `${formatDayLabel(day, month)} às ${time}`;
+}

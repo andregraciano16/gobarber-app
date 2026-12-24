@@ -118,7 +118,15 @@ const Dashboard: React.FC<AppScreenProps<'Dashboard'>> = ({ navigation }) => {
           paddingBottom: 16 + bottom,
         }}
         ListHeaderComponent={
-          <ProvidersListTitle>Cabeleireiros</ProvidersListTitle>
+          <>
+            <Button
+              style={{ marginTop: 0, marginBottom: 32 }}
+              onPress={() => navigation.navigate('MyAppointments')}
+            >
+              Meus agendamentos
+            </Button>
+            <ProvidersListTitle>Cabeleireiros</ProvidersListTitle>
+          </>
         }
         ListEmptyComponent={renderListState()}
         renderItem={({ item }) => (

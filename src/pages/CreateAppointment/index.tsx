@@ -7,7 +7,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Avatar from '../../components/Avatar';
 import Button from '../../components/Button';
 import { useAuth } from '../../hooks/auth';
-import api, { isUnauthorized } from '../../services/api';
+import api, {
+  isUnauthorized,
+  tooManyAttemptsMessage,
+} from '../../services/api';
 import type { AppScreenProps } from '../../routes/types';
 import type { Provider } from '../../types/provider';
 import { addMonths, formatFullDate } from '../../utils/date';
@@ -293,7 +296,12 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
         ],
       });
     } catch (error) {
-      if (!isUnauthorized(error)) {
+      const blocked = tooManyAttemptsMessage(error);
+
+      if (blocked) {
+        // Nada foi criado: a escolha fica para tentar mais tarde.
+        Alert.alert('Muitas tentativas', blocked);
+      } else if (!isUnauthorized(error)) {
         Alert.alert('Erro no agendamento', bookingErrorMessage(error));
         setSelectedHour(null);
         setDayNonce(current => current + 1);

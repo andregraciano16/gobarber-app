@@ -5,6 +5,7 @@ import Dashboard from '../pages/Dashboard';
 import Profile from '../pages/Profile';
 import CreateAppointment from '../pages/CreateAppointment';
 import AppointmentCreated from '../pages/AppointmentCreated';
+import MyAppointments from '../pages/MyAppointments';
 import type { AppStackParamList } from './types';
 
 const App = createNativeStackNavigator<AppStackParamList>();
@@ -20,6 +21,7 @@ const AppRoutes: React.FC = () => (
     <App.Screen name="CreateAppointment" component={CreateAppointment} />
     <App.Screen name="AppointmentCreated" component={AppointmentCreated} />
     <App.Screen name="Profile" component={Profile} />
+    <App.Screen name="MyAppointments" component={MyAppointments} />
   </App.Navigator>
 );
 

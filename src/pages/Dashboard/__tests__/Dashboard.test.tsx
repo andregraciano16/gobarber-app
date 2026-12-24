@@ -33,6 +33,7 @@ const bia = { id: 'p2', name: 'Bia', avatar_url: null };
 const Stack = createNativeStackNavigator<AppStackParamList>();
 
 const ProfileScreen = () => <Text>Tela de perfil</Text>;
+const AppointmentsScreen = () => <Text>Tela de agendamentos</Text>;
 const CreateScreen = ({ route }: AppScreenProps<'CreateAppointment'>) => (
   <Text>Agendar com {route.params.providerId}</Text>
 );
@@ -51,6 +52,10 @@ async function renderDashboard() {
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           <Stack.Screen name="Dashboard" component={Dashboard} />
           <Stack.Screen name="Profile" component={ProfileScreen} />
+          <Stack.Screen
+            name="MyAppointments"
+            component={AppointmentsScreen}
+          />
           <Stack.Screen name="CreateAppointment" component={CreateScreen} />
         </Stack.Navigator>
       </NavigationContainer>
@@ -107,6 +112,19 @@ describe('Dashboard', () => {
 
     expect(await screen.findByText('Tela de perfil')).toBeOnTheScreen();
     expect(mockSignOut).not.toHaveBeenCalled();
+  });
+
+  it('abre os meus agendamentos', async () => {
+    const user = userEvent.setup();
+    await renderDashboard();
+
+    await user.press(
+      screen.getByRole('button', { name: 'Meus agendamentos' }),
+    );
+
+    expect(
+      await screen.findByText('Tela de agendamentos'),
+    ).toBeOnTheScreen();
   });
 
   it('abre o agendamento com o prestador escolhido', async () => {

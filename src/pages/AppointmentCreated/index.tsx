@@ -29,6 +29,17 @@ const AppointmentCreated: React.FC<AppScreenProps<'AppointmentCreated'>> = ({
         >
           Ok
         </Button>
+        <Button
+          onPress={() =>
+            // Voltar leva à tela inicial, nunca ao sucesso nem ao formulário.
+            navigation.reset({
+              index: 1,
+              routes: [{ name: 'Dashboard' }, { name: 'MyAppointments' }],
+            })
+          }
+        >
+          Ver meus agendamentos
+        </Button>
       </ButtonWrapper>
     </Container>
   );
