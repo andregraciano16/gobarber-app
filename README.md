@@ -29,6 +29,10 @@ Reinicie o `expo start` depois de alterar a variável.
 
 "Esqueci minha senha" só pede o e-mail de recuperação. O link do e-mail abre a página da web no navegador, e é lá que a senha é trocada (o app não usa deep link). O endereço desse link vem da variável `APP_WEB_URL` da API, que precisa ser acessível pelo celular (não use `localhost`).
 
+### Excluir conta
+
+Em "Meu perfil", "Excluir minha conta" abre uma tela que explica o que é apagado e pede a senha. Ela usa `GET` e `POST /profile/deletion`: publique o app **depois** da API (com a API antiga, a tela avisa que a exclusão está indisponível).
+
 ### Meus agendamentos
 
 A tela "Meus agendamentos" (aberta pela tela inicial ou pela de agendamento concluído) lista os próximos horários e permite cancelar. Ela precisa da API nova (`GET /appointments` e `PATCH /appointments/:id/cancel`): publique o app **depois** da API.
@@ -65,5 +69,5 @@ src/
   hooks/auth.tsx    # sessão (AsyncStorage + axios)
   services/api.ts   # cliente axios
   components/       # Button, Input (react-hook-form)
-  pages/            # SignIn, SignUp, ForgotPassword, Dashboard, Profile, CreateAppointment, AppointmentCreated e MyAppointments
+  pages/            # SignIn, SignUp, ForgotPassword, Dashboard, Profile, DeleteAccount, CreateAppointment, AppointmentCreated e MyAppointments
 ```

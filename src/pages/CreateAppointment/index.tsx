@@ -43,15 +43,26 @@ const BOOKING_ERRORS: Record<string, string> = {
     'Você já tem um agendamento neste horário. Escolha outro.',
   "You can't create appointment with yourself":
     'Você não pode agendar consigo mesmo.',
-  'Provider not found': 'Cabeleireiro não encontrado.',
   // A API envia este texto com erro de digitação e espaço final.
   "You cant't create an appointment on a past date.":
     'Este horário já passou. Escolha outro.',
 };
 
 const GENERIC_ERROR = 'Não foi possível criar o agendamento. Tente novamente.';
+const PROVIDER_UNAVAILABLE =
+  'Este cabeleireiro não está mais disponível. Escolha outro.';
 const NETWORK_ERROR =
   'Não foi possível confirmar o agendamento por falha de conexão. Ele pode ter sido criado: confira os horários antes de tentar de novo.';
+
+/** O cabeleireiro deixou de existir com a tela aberta. */
+function isProviderNotFound(error: unknown, status: number): boolean {
+  return (
+    isAxiosError(error) &&
+    error.response?.status === status &&
+    (error.response.data as { message?: unknown } | undefined)?.message ===
+      'Provider not found'
+  );
+}
 
 /** Instante enviado pela API; NaN se faltar ou for inválido. */
 function slotInstant(
@@ -92,6 +103,11 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
   const [providersNonce, setProvidersNonce] = useState(0);
 
   const [providerId, setProviderId] = useState(route.params.providerId);
+  // Removidos não voltam: saem da lista mesmo que a recarga ainda os traga.
+  const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const unavailable = removedIds.has(providerId);
   const [cursor, setCursor] = useState(() => {
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() + 1 };
@@ -123,12 +139,22 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
   const monthCurrent = monthState?.key === monthKey ? monthState : undefined;
   const dayCurrent = dayState?.key === dayKey ? dayState : undefined;
 
-  const providers = providersCurrent?.data;
+  const providers = providersCurrent?.data?.filter(
+    provider => !removedIds.has(provider.id),
+  );
+  const noProviders = providers?.length === 0;
   const providersError = providersCurrent?.error ?? false;
-  const monthData = monthCurrent?.data;
-  const monthError = monthCurrent?.error ?? false;
+  const monthData = unavailable ? undefined : monthCurrent?.data;
+  const monthError = !unavailable && (monthCurrent?.error ?? false);
   const dayData = dayCurrent?.data;
   const dayError = dayCurrent?.error ?? false;
+
+  const removeProvider = useCallback((id: string) => {
+    setRemovedIds(current => new Set(current).add(id));
+    setSelectedDay(null);
+    setSelectedHour(null);
+    setProvidersNonce(current => current + 1);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -154,6 +180,10 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
   }, [providersKey]);
 
   useEffect(() => {
+    if (unavailable) {
+      return undefined;
+    }
+
     let cancelled = false;
 
     api
@@ -174,18 +204,25 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
             : current,
         );
       })
-      .catch(() => {
+      .catch(error => {
+        if (cancelled) {
+          return;
+        }
+
+        if (isProviderNotFound(error, 404)) {
+          removeProvider(providerId);
+          return;
+        }
+
         // Também no 401: a sessão pode continuar (troca de senha em andamento)
         // e a tela precisa oferecer nova tentativa.
-        if (!cancelled) {
-          setMonthState({ key: monthKey, error: true });
-        }
+        setMonthState({ key: monthKey, error: true });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [providerId, year, month, monthKey]);
+  }, [providerId, year, month, monthKey, unavailable, removeProvider]);
 
   useEffect(() => {
     if (selectedDay === null) {
@@ -203,18 +240,25 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
           setDayState({ key: dayKey, data: response.data });
         }
       })
-      .catch(() => {
+      .catch(error => {
+        if (cancelled) {
+          return;
+        }
+
+        if (isProviderNotFound(error, 404)) {
+          removeProvider(providerId);
+          return;
+        }
+
         // Também no 401: a sessão pode continuar (troca de senha em andamento)
         // e a tela precisa oferecer nova tentativa.
-        if (!cancelled) {
-          setDayState({ key: dayKey, error: true });
-        }
+        setDayState({ key: dayKey, error: true });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [providerId, year, month, selectedDay, dayKey]);
+  }, [providerId, year, month, selectedDay, dayKey, removeProvider]);
 
   const selectProvider = useCallback(
     (id: string) => {
@@ -301,6 +345,9 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
       if (blocked) {
         // Nada foi criado: a escolha fica para tentar mais tarde.
         Alert.alert('Muitas tentativas', blocked);
+      } else if (isProviderNotFound(error, 400)) {
+        removeProvider(providerId);
+        Alert.alert('Erro no agendamento', PROVIDER_UNAVAILABLE);
       } else if (!isUnauthorized(error)) {
         Alert.alert('Erro no agendamento', bookingErrorMessage(error));
         setSelectedHour(null);
@@ -310,7 +357,16 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
       submittingRef.current = false;
       setSubmitting(false);
     }
-  }, [navigation, providerId, selectedDay, selectedHour, year, month, dayData]);
+  }, [
+    navigation,
+    providerId,
+    selectedDay,
+    selectedHour,
+    year,
+    month,
+    dayData,
+    removeProvider,
+  ]);
 
   const today = new Date();
   const isToday =
@@ -344,6 +400,10 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
           color="#999"
         />
       );
+    }
+
+    if (noProviders) {
+      return <Message>Nenhum cabeleireiro disponível.</Message>;
     }
 
     // O escolhido no Dashboard vem primeiro, para não ficar fora da área visível.
@@ -443,7 +503,14 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
         contentContainerStyle={{ paddingBottom: 16 + bottom }}
         keyboardShouldPersistTaps="handled"
       >
-        <ProvidersContainer>{renderProviders()}</ProvidersContainer>
+        <ProvidersContainer>
+          {renderProviders()}
+          {unavailable && !noProviders && (
+            <Message accessibilityLiveRegion="polite">
+              {PROVIDER_UNAVAILABLE}
+            </Message>
+          )}
+        </ProvidersContainer>
 
         <Section>
           <SectionTitle>Escolha a data</SectionTitle>
@@ -478,6 +545,8 @@ const CreateAppointment: React.FC<AppScreenProps<'CreateAppointment'>> = ({
             disabled={
               submitting ||
               !providerId ||
+              unavailable ||
+              noProviders ||
               selectedDay === null ||
               selectedHour === null
             }

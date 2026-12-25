@@ -45,12 +45,20 @@ interface PasswordChange {
   finish(): void;
 }
 
+interface AccountDeletion {
+  // Encerra a sessão em que a exclusão começou; ignora se já for outra.
+  signOut(): Promise<void>;
+  // Sempre chamar ao fim, com sucesso ou erro.
+  finish(): void;
+}
+
 interface AuthContextData {
   user: User | undefined;
   signIn(credentials: SignInCredentials): Promise<void>;
   signOut(): Promise<void>;
   updateUser(data: UpdatedUser): Promise<void>;
   startPasswordChange(): PasswordChange;
+  startAccountDeletion(): AccountDeletion;
   loading: boolean;
 }
 
@@ -257,6 +265,22 @@ const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
     };
   }, [updateUser, expireSession]);
 
+  // Excluir a conta também derruba o token antes da resposta: o 401 de outra
+  // requisição espera o fim, como na troca de senha.
+  const startAccountDeletion = useCallback((): AccountDeletion => {
+    const startToken = sessionRef.current?.token;
+    const { finish } = startPasswordChange();
+
+    return {
+      signOut: async () => {
+        if (sessionRef.current?.token === startToken) {
+          await signOut();
+        }
+      },
+      finish,
+    };
+  }, [startPasswordChange, signOut]);
+
   const value = useMemo(
     () => ({
       user: data?.user,
@@ -264,9 +288,18 @@ const AuthProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
       signOut,
       updateUser,
       startPasswordChange,
+      startAccountDeletion,
       loading,
     }),
-    [data, signIn, signOut, updateUser, startPasswordChange, loading],
+    [
+      data,
+      signIn,
+      signOut,
+      updateUser,
+      startPasswordChange,
+      startAccountDeletion,
+      loading,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

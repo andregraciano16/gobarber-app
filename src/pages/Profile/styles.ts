@@ -46,3 +46,15 @@ export const SignOutText = styled.Text`
   font-size: 16px;
   font-family: 'RobotoSlab-Regular';
 `;
+
+export const DeleteAccountButton = styled.TouchableOpacity`
+  align-self: center;
+  margin-top: 8px;
+  padding: 8px 16px;
+`;
+
+export const DeleteAccountText = styled.Text`
+  color: #f56565;
+  font-size: 14px;
+  font-family: 'RobotoSlab-Regular';
+`;

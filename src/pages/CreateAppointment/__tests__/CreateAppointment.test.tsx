@@ -646,7 +646,6 @@ describe('CreateAppointment', () => {
       "You can't create appointment with yourself",
       'Você não pode agendar consigo mesmo.',
     ],
-    ['Provider not found', 'Cabeleireiro não encontrado.'],
     ['Outra coisa', 'Não foi possível criar o agendamento. Tente novamente.'],
   ])('400 "%s" mostra aviso em português', async (message, expected) => {
     post.mockRejectedValue(httpError(400, message));
@@ -718,5 +717,165 @@ describe('CreateAppointment', () => {
 
     expect(post).toHaveBeenCalledTimes(1);
     expect(alert).not.toHaveBeenCalled();
+  });
+
+  describe('cabeleireiro removido com a tela aberta', () => {
+    const GONE =
+      'Este cabeleireiro não está mais disponível. Escolha outro.';
+    const removed = () => httpError(404, 'Provider not found');
+    const urls = (end: string) =>
+      get.mock.calls.filter(([url]) => (url as string).endsWith(end));
+
+    // A lista do servidor já vem sem o removido a partir da segunda carga.
+    function serveProviders(...lists: unknown[][]) {
+      const base = get.getMockImplementation()!;
+      let load = 0;
+      get.mockImplementation((url: string, config?: unknown) => {
+        if (url === '/providers') {
+          const data = lists[Math.min(load, lists.length - 1)];
+          load += 1;
+          return Promise.resolve({ data });
+        }
+        return base(url, config);
+      });
+    }
+
+    function expectGone() {
+      expect(screen.getByText(GONE)).toBeOnTheScreen();
+      expect(screen.queryByText('Tentar novamente')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Ana' })).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Bia', selected: false }),
+      ).toBeOnTheScreen();
+      expect(
+        screen.getByRole('button', { name: 'Agendar', disabled: true }),
+      ).toBeOnTheScreen();
+    }
+
+    async function chooseDayAndHour(user: ReturnType<typeof userEvent.setup>) {
+      await user.press(
+        await screen.findByRole('button', { name: '21 de dezembro' }),
+      );
+      await user.press(await screen.findByRole('button', { name: '10:00' }));
+    }
+
+    it('404 no mês: avisa sem repetir e não escolhe outro', async () => {
+      serveProviders([ana, bia], [bia]);
+      monthHandler = async () => {
+        throw removed();
+      };
+      await renderScreen();
+
+      expect(await screen.findByText(GONE)).toBeOnTheScreen();
+      expectGone();
+      expect(urls('/month-availability')).toHaveLength(1);
+      expect(urls('/providers')).toHaveLength(2);
+      expect(alert).not.toHaveBeenCalled();
+    });
+
+    it('404 no dia: limpa dia e hora; escolher outro volta ao normal', async () => {
+      // A recarga ainda traz o removido: ele sai mesmo assim.
+      serveProviders([ana, bia]);
+      dayHandler = async url => {
+        if (url.includes('/p1/')) {
+          throw removed();
+        }
+        return { data: allHours([10]) };
+      };
+      const user = userEvent.setup();
+      await renderScreen();
+      await user.press(
+        await screen.findByRole('button', { name: '21 de dezembro' }),
+      );
+
+      expect(await screen.findByText(GONE)).toBeOnTheScreen();
+      expectGone();
+      expect(
+        screen.queryByRole('button', { name: /de dezembro/, selected: true }),
+      ).toBeNull();
+
+      await user.press(screen.getByRole('button', { name: 'Bia' }));
+      expect(screen.queryByText(GONE)).toBeNull();
+      await chooseDayAndHour(user);
+      expect(screen.getByRole('button', { name: 'Agendar' })).toBeEnabled();
+      expect(alert).not.toHaveBeenCalled();
+    });
+
+    it('400 no envio: um único aviso, mesmo com toque duplo', async () => {
+      serveProviders([ana, bia], [bia]);
+      post.mockRejectedValue(httpError(400, 'Provider not found'));
+      const user = userEvent.setup();
+      await renderScreen();
+      await chooseDayAndHour(user);
+      // Depois da remoção, as disponibilidades também responderiam 404.
+      monthHandler = dayHandler = async () => {
+        throw removed();
+      };
+      const submit = screen.getByRole('button', { name: 'Agendar' });
+
+      await user.press(submit);
+      await user.press(submit);
+
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(alert).toHaveBeenCalledTimes(1);
+      expect(alert).toHaveBeenCalledWith('Erro no agendamento', GONE);
+      expectGone();
+    });
+
+    it('lista vazia depois da remoção', async () => {
+      serveProviders([ana], []);
+      monthHandler = async () => {
+        throw removed();
+      };
+      await renderScreen();
+
+      expect(
+        await screen.findByText('Nenhum cabeleireiro disponível.'),
+      ).toBeOnTheScreen();
+      expect(screen.queryByText(GONE)).toBeNull();
+      expect(screen.queryByText('Tentar novamente')).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Agendar', disabled: true }),
+      ).toBeOnTheScreen();
+    });
+
+    it('404 atrasado de quem não está mais escolhido é ignorado', async () => {
+      const late = deferred();
+      monthHandler = url =>
+        url.includes('/p1/')
+          ? late.promise
+          : Promise.resolve({ data: monthDays() });
+      const user = userEvent.setup();
+      await renderScreen();
+      await user.press(await screen.findByRole('button', { name: 'Bia' }));
+
+      await act(async () => late.reject(removed()));
+
+      expect(screen.queryByText(GONE)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Ana' })).toBeOnTheScreen();
+    });
+
+    it('404 que chega depois de sair da tela não faz nada', async () => {
+      const late = deferred();
+      monthHandler = () => late.promise;
+      const navigation = await renderScreen();
+      await act(async () => navigation.navigate('Dashboard'));
+
+      await act(async () => late.reject(removed()));
+
+      expect(alert).not.toHaveBeenCalled();
+    });
+
+    it('404 com outra mensagem continua oferecendo nova tentativa', async () => {
+      monthHandler = async () => {
+        throw httpError(404, 'Route not found');
+      };
+      await renderScreen();
+
+      expect(
+        await screen.findByRole('button', { name: 'Tentar novamente' }),
+      ).toBeOnTheScreen();
+      expect(screen.queryByText(GONE)).toBeNull();
+    });
   });
 });
