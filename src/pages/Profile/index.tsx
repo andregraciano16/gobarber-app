@@ -40,6 +40,8 @@ import {
   Title,
   SignOutButton,
   SignOutText,
+  DeleteAccountButton,
+  DeleteAccountText,
 } from './styles';
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
@@ -525,6 +527,16 @@ const Profile: React.FC<AppScreenProps<'Profile'>> = ({ navigation }) => {
           >
             <SignOutText>Sair</SignOutText>
           </SignOutButton>
+
+          <DeleteAccountButton
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isBusy }}
+            disabled={isBusy}
+            style={isBusy ? { opacity: 0.5 } : undefined}
+            onPress={() => navigation.navigate('DeleteAccount')}
+          >
+            <DeleteAccountText>Excluir minha conta</DeleteAccountText>
+          </DeleteAccountButton>
         </Container>
       </ScrollView>
     </KeyboardAvoidingView>

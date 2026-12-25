@@ -53,7 +53,7 @@ export function finishCancellation(id: string, canceled: boolean) {
   });
 }
 
-/** Só para os testes. */
+/** Na exclusão da conta e nos testes. */
 export function resetCancellations() {
   publish(empty());
 }
