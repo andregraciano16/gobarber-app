@@ -41,3 +41,35 @@ describe('tooManyAttemptsMessage', () => {
     expect(tooManyAttemptsMessage(undefined)).toBeUndefined();
   });
 });
+
+describe('API_URL na versão final', () => {
+  const original = process.env.EXPO_PUBLIC_API_URL;
+  const globals = globalThis as unknown as { __DEV__: boolean };
+
+  afterEach(() => {
+    globals.__DEV__ = true;
+    if (original === undefined) {
+      delete process.env.EXPO_PUBLIC_API_URL;
+    } else {
+      process.env.EXPO_PUBLIC_API_URL = original;
+    }
+  });
+
+  it.each([
+    [undefined, ''],
+    ['http://api.gobarber.com', ''],
+    ['https://api.gobarber.com/', 'https://api.gobarber.com'],
+  ])('com %p carrega o módulo e fica %p', (value, expected) => {
+    globals.__DEV__ = false;
+    if (value === undefined) {
+      delete process.env.EXPO_PUBLIC_API_URL;
+    } else {
+      process.env.EXPO_PUBLIC_API_URL = value;
+    }
+
+    jest.isolateModules(() => {
+      const loaded = jest.requireActual<typeof import('../api')>('../api');
+      expect(loaded.API_URL).toBe(expected);
+    });
+  });
+});

@@ -6,7 +6,9 @@ import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import AppProvider from './hooks';
+import ServerNotConfigured from './pages/ServerNotConfigured';
 import Routes from './routes';
+import { API_URL } from './services/api';
 
 const navigationTheme = {
   ...DarkTheme,
@@ -31,6 +33,16 @@ const App: React.FC = () => {
       >
         <ActivityIndicator size="large" color="#999" />
       </View>
+    );
+  }
+
+  // Fora do AuthProvider: sem servidor não há sessão a restaurar.
+  if (!API_URL) {
+    return (
+      <>
+        <StatusBar style="light" />
+        <ServerNotConfigured />
+      </>
     );
   }
 

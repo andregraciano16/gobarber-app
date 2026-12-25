@@ -1,9 +1,11 @@
 import { create, isAxiosError } from 'axios';
 
-// Em emulador Android, 10.0.2.2 aponta para o localhost da máquina host.
-// Em dispositivo físico (Expo Go), defina EXPO_PUBLIC_API_URL com o IP da LAN.
+import { resolveApiUrl } from '../utils/resolveApiUrl';
+
+// O Metro só substitui a variável escrita literalmente assim. Vazia: o App
+// mostra a tela de erro e nenhuma requisição é feita.
 export const API_URL =
-  process.env.EXPO_PUBLIC_API_URL || 'http://10.0.2.2:3333';
+  resolveApiUrl(process.env.EXPO_PUBLIC_API_URL, __DEV__) ?? '';
 
 // Sem resposta em 15 s o axios aborta (error.response ausente), o que as
 // telas tratam como falha de conexão. Uploads usam um limite maior.
