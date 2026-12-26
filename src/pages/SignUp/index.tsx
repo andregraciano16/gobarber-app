@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Button from '../../components/Button';
 import Input from '../../components/Input';
+import PrivacyLink from '../../components/PrivacyLink';
 import api, { tooManyAttemptsMessage } from '../../services/api';
 import type { AuthScreenProps } from '../../routes/types';
 import logoImg from '../../assets/logo.png';
@@ -118,7 +119,7 @@ const SignUp: React.FC<AuthScreenProps<'SignUp'>> = ({ navigation }) => {
         contentContainerStyle={{ flexGrow: 1 }}
         keyboardShouldPersistTaps="handled"
       >
-        <Container>
+        <Container $bottomInset={bottom}>
           <Image source={logoImg} />
 
           <View>
@@ -168,6 +169,10 @@ const SignUp: React.FC<AuthScreenProps<'SignUp'>> = ({ navigation }) => {
             >
               {sending ? 'Enviando...' : 'Cadastrar'}
             </Button>
+
+            <PrivacyLink style={{ marginTop: 8 }}>
+              Saiba como usamos seus dados na Política de Privacidade.
+            </PrivacyLink>
           </Form>
         </Container>
       </ScrollView>

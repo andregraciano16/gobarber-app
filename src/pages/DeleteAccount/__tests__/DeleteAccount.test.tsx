@@ -403,4 +403,13 @@ describe('DeleteAccount', () => {
     expect(result.current.user?.id).toBe('2');
     expect(await AsyncStorage.getItem(TOKEN_KEY)).toBe('tok2');
   });
+
+  it('mostra o link da Política de Privacidade', async () => {
+    await renderApp();
+    await openScreen();
+
+    expect(
+      screen.getByRole('link', { name: 'Política de Privacidade' }),
+    ).toBeOnTheScreen();
+  });
 });

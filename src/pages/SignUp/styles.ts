@@ -1,11 +1,17 @@
 import { styled } from 'styled-components/native';
 import { Platform } from 'react-native';
 
-export const Container = styled.View`
+interface BottomInsetProps {
+  $bottomInset: number;
+}
+
+// O espaço de baixo deixa o fim do conteúdo acima do botão fixo do rodapé.
+export const Container = styled.View<BottomInsetProps>`
   flex: 1;
   align-items: center;
   justify-content: center;
-  padding: 0 30px ${Platform.OS === 'android' ? 150 : 40}px;
+  padding: 0 30px
+    ${props => (Platform.OS === 'android' ? 150 : 72 + props.$bottomInset)}px;
 `;
 
 export const Form = styled.View`
@@ -19,11 +25,7 @@ export const Title = styled.Text`
   margin: 64px 0 24px;
 `;
 
-interface BottomButtonProps {
-  $bottomInset: number;
-}
-
-export const BackToSignIn = styled.TouchableOpacity<BottomButtonProps>`
+export const BackToSignIn = styled.TouchableOpacity<BottomInsetProps>`
   position: absolute;
   left: 0;
   bottom: 0;

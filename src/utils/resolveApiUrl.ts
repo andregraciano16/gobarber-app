@@ -20,6 +20,11 @@ export function resolveApiUrl(
     return value || DEV_API_URL;
   }
 
+  return validateReleaseUrl(value);
+}
+
+/** Regra da versão final, usada pelos endereços da API e da web. */
+export function validateReleaseUrl(value: string | undefined): string | null {
   const url = value?.trim() ?? '';
   const match = url.match(BASE_URL);
 

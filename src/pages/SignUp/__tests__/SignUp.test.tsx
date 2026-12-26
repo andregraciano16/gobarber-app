@@ -253,4 +253,12 @@ describe('SignUp', () => {
     expect(screen.getByText('No máximo 100 caracteres')).toBeOnTheScreen();
     expect(post).not.toHaveBeenCalled();
   });
+
+  it('mostra o link da Política de Privacidade', async () => {
+    await renderSignUp();
+
+    expect(
+      screen.getByRole('link', { name: 'Saiba como usamos seus dados na Política de Privacidade.' }),
+    ).toBeOnTheScreen();
+  });
 });
