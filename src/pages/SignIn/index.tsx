@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Button from '../../components/Button';
 import Input from '../../components/Input';
+import PrivacyLink from '../../components/PrivacyLink';
 import { useAuth } from '../../hooks/auth';
 import { tooManyAttemptsMessage } from '../../services/api';
 import type { AuthScreenProps } from '../../routes/types';
@@ -78,7 +79,7 @@ const SignIn: React.FC<AuthScreenProps<'SignIn'>> = ({ navigation }) => {
         contentContainerStyle={{ flexGrow: 1 }}
         keyboardShouldPersistTaps="handled"
       >
-        <Container>
+        <Container $bottomInset={bottom}>
           <Image source={logoImg} />
 
           <View>
@@ -121,6 +122,8 @@ const SignIn: React.FC<AuthScreenProps<'SignIn'>> = ({ navigation }) => {
           >
             <ForgotPasswordText>Esqueci minha senha</ForgotPasswordText>
           </ForgotPassword>
+
+          <PrivacyLink style={{ marginTop: 16 }} />
         </Container>
       </ScrollView>
 

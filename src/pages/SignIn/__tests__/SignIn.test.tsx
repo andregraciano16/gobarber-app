@@ -186,4 +186,12 @@ describe('SignIn', () => {
 
     expect(navigation.navigate).toHaveBeenCalledWith('SignUp');
   });
+
+  it('mostra o link da Política de Privacidade', async () => {
+    await renderSignIn();
+
+    expect(
+      screen.getByRole('link', { name: 'Política de Privacidade' }),
+    ).toBeOnTheScreen();
+  });
 });

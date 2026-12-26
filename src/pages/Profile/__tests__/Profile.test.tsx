@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, type AlertButton, Linking } from 'react-native';
 import {
   act,
   fireEvent,
@@ -859,5 +859,35 @@ describe('Profile', () => {
         ?.onPress?.();
     });
     expect(mockSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('abre a Política de Privacidade sem perder o que foi digitado', async () => {
+    const openURL = jest
+      .spyOn(Linking, 'openURL')
+      .mockResolvedValue(undefined);
+    const original = process.env.EXPO_PUBLIC_WEB_URL;
+    process.env.EXPO_PUBLIC_WEB_URL = 'https://web.exemplo.com';
+    const user = userEvent.setup();
+    await renderProfile();
+
+    await user.type(screen.getByPlaceholderText('Nova senha'), 'segredo123');
+    await user.press(
+      screen.getByRole('link', { name: 'Política de Privacidade' }),
+    );
+
+    expect(openURL).toHaveBeenCalledWith(
+      'https://web.exemplo.com/privacidade',
+    );
+    expect(screen.getByPlaceholderText('Nova senha')).toHaveDisplayValue(
+      'segredo123',
+    );
+    expect(navigation.navigate).not.toHaveBeenCalled();
+
+    openURL.mockRestore();
+    if (original === undefined) {
+      delete process.env.EXPO_PUBLIC_WEB_URL;
+    } else {
+      process.env.EXPO_PUBLIC_WEB_URL = original;
+    }
   });
 });

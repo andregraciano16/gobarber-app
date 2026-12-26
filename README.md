@@ -51,6 +51,17 @@ A tela "Meus agendamentos" (aberta pela tela inicial ou pela de agendamento conc
 
 Um horário cancelado pelo cabeleireiro (na web) continua na lista até o fim do dia do agendamento, com a etiqueta "Cancelado pelo cabeleireiro" e sem o botão de cancelar. A tela inicial mostra quantos são, junto ao botão "Meus agendamentos"; tocar no aviso abre a lista. As duas telas atualizam a cada foco e quando o app volta do segundo plano. Não há notificação push. Isso usa `GET /appointments?include_canceled=true`; com uma API que ignore o parâmetro, nada muda.
 
+## Política de Privacidade
+
+As telas de logon, cadastro, perfil e exclusão de conta têm um link que abre `<web>/privacidade` no navegador. O texto mora só na web (rotas `/privacidade` e `/excluir-conta`); o app não tem cópia dele.
+
+O endereço da web vem da variável `EXPO_PUBLIC_WEB_URL`, também embutida no pacote.
+
+- Desenvolvimento: use o IP da sua máquina na rede local e a porta 3000, ex. `http://192.168.0.10:3000`. Não há endereço padrão: sem a variável, o link só mostra um aviso.
+- Versão final: use `https` (`http` só em host local). Se faltar ou for inválida, o app abre normalmente e o link mostra um aviso, então confira o link antes de enviar para as lojas.
+
+Publique a web **antes** do app. As lojas também pedem o link da política na ficha do app.
+
 ## Rodando
 
 ```bash

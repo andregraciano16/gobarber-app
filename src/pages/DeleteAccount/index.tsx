@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Button from '../../components/Button';
 import Input from '../../components/Input';
+import PrivacyLink from '../../components/PrivacyLink';
 import { useAuth } from '../../hooks/auth';
 import api, {
   isUnauthorized,
@@ -274,6 +275,8 @@ const DeleteAccount: React.FC<AppScreenProps<'DeleteAccount'>> = ({
           >
             {sending ? 'Excluindo...' : 'Excluir minha conta'}
           </Button>
+
+          <PrivacyLink style={{ marginTop: 16 }} />
         </Container>
       </ScrollView>
     </KeyboardAvoidingView>
